@@ -180,6 +180,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     lm.add_argument("--title", default="lattice map")
 
+    cr = sub.add_parser(
+        "crossing",
+        help="the error model's calibration by resolution and crossing time: "
+        "is its fractional term smaller for reflections that cross the "
+        "sphere slowly (Graeme's beam-noise hypothesis)",
+    )
+    cr.add_argument("path", help="a scaled .rflx, or the DIALS pair's .refl")
+    cr.add_argument("--shells", type=int, default=4, help="resolution shells (4)")
+    cr.add_argument(
+        "--bins",
+        type=int,
+        default=4,
+        help="bins of crossing time (1/|zeta|) within each shell (4)",
+    )
+    cr.add_argument(
+        "--strong",
+        type=float,
+        default=10.0,
+        help="I/sigma above which an observation counts as strong (10)",
+    )
+    cr.add_argument("--anomalous", action="store_true", help="Friedel mates apart")
+
     rs = sub.add_parser(
         "residuals",
         help="an HTML report of how well positions were predicted, from "
@@ -836,6 +858,13 @@ def main(argv: list[str] | None = None) -> int:
                 )
         return 0
 
+    if args.command == "crossing":
+        from . import crossing
+
+        print(
+            crossing.run(args.path, args.shells, args.bins, args.strong, args.anomalous)
+        )
+        return 0
     if args.command == "lattice-map":
         from . import latticemap
 

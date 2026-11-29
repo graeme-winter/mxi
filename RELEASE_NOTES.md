@@ -7,6 +7,10 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 ## Unreleased -- since 1.3.4
 
 **New**
+- mxeq crossing: the error model's calibration by resolution and crossing time
+  (1/|zeta|), to test whether its fractional term is smaller for reflections
+  that cross the sphere slowly -- beam noise averaging out over the crossing
+  (docs/scaling.md).
 - mxi symmetry --reference MODEL: a model of the crystal, PDB or mmCIF,
   decides the indexing -- of the lattice's indexings in the space group
   chosen, the one whose intensities best match the model's |F_calc|^2 -- so

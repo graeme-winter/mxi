@@ -633,6 +633,44 @@ same reflections either way, its anomalous columns what such data wants read.
 The report says how many groups were scaled from how many reflections. Without
 the flag, every table is byte-identical to before it.
 
+## Beam noise and the crossing time: mxeq crossing (28 November)
+
+Graeme's hypothesis: the error model's b I term absorbs, among other things,
+noise in the incident beam, which has pseudo-random structure in time. A
+reflection integrates the beam over its crossing time T, so with a correlation
+time tau much shorter than T its share of the integrated intensity falls as
+sqrt(tau / T): b is then smaller for reflections that cross slowly -- low
+resolution, near the rotation axis, where the Lorentz factor is large -- and
+larger for those that cross quickly, and one fitted b overestimates the first's
+sigmas and underestimates the second's. The background, integrated over the
+whole box, averages more than a short-lived spot -- a physical reason for the
+split error model's two a terms.
+
+    mxeq crossing scaled.rflx [--shells 4] [--bins 4] [--strong 10]
+
+tests it: each observation's deviation from its equivalents' mean, itself left
+out, over the sigma that difference should have; the spread of that, SdF (1
+where the sigmas are right), in resolution shells and within each in quantiles
+of 1/|zeta| -- separating crossing time from resolution, with which it is
+correlated -- for all observations and for strong ones (I/sigma above 10), where
+b dominates; the frames each spot spans beside 1/|zeta|; and the slope of log
+SdF on log(1/|zeta|) within shells. Beam noise averaging out predicts the strong
+slope negative, towards -1/2 where b dominates; one b for all, zero. Tested on
+planted data (python/tests/test_crossing.py): right sigmas give SdF 1 and no
+slope, sigmas from one b on data whose b falls as T^-1/2 a slope below -0.2.
+
+First run, 9uoa scaled to 1.76 A: the opposite -- slope +0.47 for strong
+observations, +0.31 for all, SdF in the slowest bin 1.28 to 2.18 against about 1
+in the fastest: the slowest crossers' sigmas too small. The slowest bin holds
+the reflections nearest the rotation axis (1/|zeta| about 2, 10 frames),
+measured worst for reasons of their own -- spread over many images, where the
+partiality and scan-varying models are least sure -- which may outweigh any
+averaging of beam noise. Strong by I/sigma also favours slow crossings, whose
+raw counts are higher. Graeme's cubic data, with a good spread of Lorentz
+factors, the next test; the decisive one the incident flux measured during a
+collection and the images normalised by it, which would shrink b if beam noise
+is its cause and leave the alternatives untouched.
+
 ## Decisions
 
 * **gemmi** for space groups, pinned at a release as a submodule, behind
