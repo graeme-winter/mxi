@@ -7,6 +7,11 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 ## Unreleased -- since 1.3.4
 
 **New**
+- mxeq capture: integration's boxes against the indexed strong spots -- spots
+  beginning before or ending after their box, and each spot's centroid less
+  its prediction, by crossing time, resolution and strength
+  (docs/integration.md). mxeq crossing --intensity sum or prf judges the
+  summed or profile-fitted intensities.
 - mxeq crossing: the error model's calibration by resolution and crossing time
   (1/|zeta|), to test whether its fractional term is smaller for reflections
   that cross the sphere slowly -- beam noise averaging out over the crossing

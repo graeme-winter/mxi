@@ -814,6 +814,7 @@ emulation matches the CPU, the CUDA and Metal kernels are not built here.
 | `mxeq disagree A B -o out.refl` | only the reflections that disagree, for `dials.image_viewer` |
 | `mxeq residuals A -o r.html` | how well positions were predicted, from `xyzres.px` |
 | `mxeq lattice-map A [-o map.html]` | where indexed spots lie around their lattice points, in reciprocal space: offsets along the crystal's axes, and radially, along the rotation and across in each reflection's frame -- widths, tails beyond three widths, histograms, trends with resolution; with `-o`, a page of the histograms on a log scale against the Gaussian of the robust width, reciprocal-space maps of two offsets at once, and trends with resolution and image; from an indexed or refined file |
+| `mxeq capture indexed.rflx integrated.rflx` | whether integration's boxes held the indexed strong spots: spots beginning before or ending after their box, passing it on the detector, and each spot's centroid less its prediction, by crossing time, resolution and strength ("The boxes against the spots" below) |
 | `mxeq crossing scaled.rflx` | the error model's calibration by resolution and crossing time (1/\|zeta\|): whether its fractional term is smaller for reflections that cross the sphere slowly (docs/scaling.md, "Beam noise and the crossing time") |
 | `mxeq profiles profiles.txt -o p.png` | the learned reference profiles, from `--save-profiles` |
 
@@ -861,3 +862,26 @@ What is known not to be right yet, with what is known about each.
   6.7.1): each reflection's neighbours' foregrounds are kept out of its
   background and flagged ("Several lattices, and neighbours masked"); a
   foreground two reflections share is summed and fitted as one.
+
+## The boxes against the spots: mxeq capture (29 November)
+
+Graeme saw it in mxi-view on a clean data set: a strong low-resolution spot
+appears on images before its integration box does. mxeq capture asks the
+question of every spot: each indexed strong spot, its bounding box from spot
+finding holding every pixel above the threshold, matched to its reflection in
+the integrated table -- same experiment and Miller index, nearest in rotation --
+and the two boxes compared, with the spot's centroid less its prediction.
+
+Insulin, ins10_1's first 30 degrees: 1.2 per cent of spots began before their
+box, 0.1 per cent ended after it; 4.3 per cent below 3.6 A and 4.2 per cent of
+the strongest quarter began early, by 1.2 frames on average. The boxes sit on
+their predictions (box centre less prediction +0.003 frames), but the centroid
+less the prediction runs with the spot's strength -- +0.13, +0.09, -0.05, -0.16
+frames from the weakest quarter to the strongest -- the same at every crossing
+time, entering and exiting alike. Refinement fits the average: weak spots a
+little late, strong ones early. The likely reading is a rocking curve with a
+heavier tail on its early side: spot finding's threshold keeps a strong spot's
+tails and only a weak one's peak, so the tail pulls a strong spot's centroid,
+and its start, earlier. A tail in the direction of time rather than of geometry,
+being the same for entering and exiting reflections; a box that misses it loses
+signal in proportion to the intensity, which the error model's b then absorbs.

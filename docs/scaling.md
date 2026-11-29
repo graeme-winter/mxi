@@ -671,6 +671,21 @@ factors, the next test; the decisive one the incident flux measured during a
 collection and the images normalised by it, which would shrink b if beam noise
 is its cause and leave the alternatives untouched.
 
+Graeme's three cases (29 November) all went the other way from beam noise:
+strong SdF rising with crossing time, from about 0.9 at the fastest crossings to
+1.25 to 1.40 nearest the axis, weak reflections near 1 throughout -- a b-type
+error growing with crossing time, its shape differing between crystals (flat
+then steep near the axis where spots spanned 4 to 10 frames, steady where 7 to
+18, early and steep where 9 to 22), its size growing with how many frames a spot
+spans. One b fitted to all is then too large for the bulk and too small near the
+axis: the low-resolution over-correction. --intensity sum or prf judges the
+summed or the profile-fitted intensities, corrected as scaling does (lp / qe,
+the summed also over partiality), on reflections of partiality 0.95 or more,
+with integration's own variances -- their trends to compare, not their levels --
+to tell whether the excess is the profile model's. And mxeq capture
+(docs/integration.md) looks for its source in the images: whether the boxes hold
+the spots.
+
 ## Decisions
 
 * **gemmi** for space groups, pinned at a release as a submodule, behind

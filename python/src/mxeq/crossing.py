@@ -181,22 +181,42 @@ def analyse_arrays(
     return out
 
 
-def gather(
-    table: refl.ReflectionTable,
-    experiments: expt.ExperimentList,
-    anomalous: bool = False,
-):
+#: The intensities that can be judged, and the corrections scaling applies to
+#: each (mxi scale, as dials.scale's combine_intensities): lp / qe for the
+#: profile-fitted, which estimate the whole reflection; lp / (qe partiality)
+#: for the summed, which count only the part recorded. "scale" is what scaling
+#: wrote, the two combined, its error model applied; sum and prf carry
+#: integration's own variances, so their SdF levels differ -- their trends
+#: with crossing time are what to compare (Graeme, 29 November: whether the
+#: excess at slow crossings is the profile model's). For sum and prf, only
+#: reflections of partiality 0.95 or more, the same set for both.
+INTENSITIES = ("scale", "sum", "prf")
+
+
+def gather(table, experiments, anomalous=False, intensity="scale"):
     """The arrays analyse_arrays wants, from a scaled table: observations
-    scaling used, with a scale factor, a variance and zeta."""
+    scaling used, with a scale factor, a variance and zeta; the intensity
+    scaled, or the summed or profile-fitted one corrected as scaling does."""
+    if intensity not in INTENSITIES:
+        raise ValueError(f"intensity {intensity}: one of {', '.join(INTENSITIES)}")
     c = table.columns
-    for need in (
+    value_col = (
+        "intensity.scale.value"
+        if intensity == "scale"
+        else f"intensity.{intensity}.value"
+    )
+    variance_col = value_col.replace(".value", ".variance")
+    needs = [
         "miller_index",
-        "intensity.scale.value",
-        "intensity.scale.variance",
+        value_col,
+        variance_col,
         "inverse_scale_factor",
         "d",
         "zeta",
-    ):
+    ]
+    if intensity != "scale":
+        needs += ["lp", "qe"] + (["partiality"] if intensity == "sum" else [])
+    for need in needs:
         if need not in c:
             raise ValueError(
                 f"needs the {need} column: a scaled file from mxi or DIALS"
@@ -207,8 +227,16 @@ def gather(
     hall = next(iter(halls))
     hkl = np.asarray(table["miller_index"]).reshape(-1, 3)
     g = np.asarray(table["inverse_scale_factor"], dtype=float)
-    i = np.asarray(table["intensity.scale.value"], dtype=float)
-    v = np.asarray(table["intensity.scale.variance"], dtype=float)
+    i = np.asarray(table[value_col], dtype=float)
+    v = np.asarray(table[variance_col], dtype=float)
+    if intensity != "scale":
+        factor = np.asarray(table["lp"], dtype=float) / np.asarray(
+            table["qe"], dtype=float
+        )
+        if intensity == "sum":
+            factor = factor / np.asarray(table["partiality"], dtype=float)
+        i = i * factor
+        v = v * factor * factor
     d = np.asarray(table["d"], dtype=float)
     zeta = np.asarray(table["zeta"], dtype=float)
     flags = (
@@ -225,11 +253,17 @@ def gather(
         & (g > 0)
         & (v > 0)
         & np.isfinite(i)
+        & np.isfinite(v)
         & np.isfinite(d)
         & np.isfinite(zeta)
         & (np.abs(zeta) > 1e-6)
         & np.any(hkl != 0, axis=1)
     )
+    if intensity != "scale" and "partiality" in c:
+        # Summed and profile-fitted compared on the same reflections, those
+        # recorded essentially whole: a partial's summed intensity is divided
+        # by its partiality, which amplifies its errors whatever its crossing.
+        good &= np.asarray(table["partiality"], dtype=float) >= 0.95
     sel = np.nonzero(good)[0]
     keys = asu_keys(hkl[sel], hall, anomalous)
     x = i[sel] / g[sel]
@@ -288,12 +322,18 @@ def report(r: Result, bins: int = 4) -> str:
     return "\n".join(lines)
 
 
-def run(
-    path: str,
-    shells: int = 4,
-    bins: int = 4,
-    strong: float = 10.0,
-    anomalous: bool = False,
-) -> str:
-    keys, x, s, d, t, frames = gather(refl.load(path), expt.load(path), anomalous)
-    return report(analyse_arrays(keys, x, s, d, t, frames, shells, bins, strong), bins)
+def run(path, shells=4, bins=4, strong=10.0, anomalous=False, intensity="scale"):
+    keys, x, s, d, t, frames = gather(
+        refl.load(path), expt.load(path), anomalous, intensity
+    )
+    text = report(analyse_arrays(keys, x, s, d, t, frames, shells, bins, strong), bins)
+    if intensity != "scale":
+        kind = "summed" if intensity == "sum" else "profile-fitted"
+        text = text.replace(
+            "The error model's calibration by resolution and crossing time",
+            "The error model's calibration by resolution and crossing time -- the "
+            f"{kind} intensities, with integration's variances: compare trends, "
+            "not levels",
+            1,
+        )
+    return text

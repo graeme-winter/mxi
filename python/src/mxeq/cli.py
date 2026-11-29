@@ -180,6 +180,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     lm.add_argument("--title", default="lattice map")
 
+    cp = sub.add_parser(
+        "capture",
+        help="whether integration's boxes held the indexed strong spots: how "
+        "often, and by how much, a spot runs before or after its box, by "
+        "crossing time, resolution and strength",
+    )
+    cp.add_argument(
+        "indexed", help="the indexed (or refined) .rflx: spot finding's boxes"
+    )
+    cp.add_argument("integrated", help="the integrated .rflx: integration's boxes")
+    cp.add_argument("--bins", type=int, default=4, help="bins of each (4)")
+
     cr = sub.add_parser(
         "crossing",
         help="the error model's calibration by resolution and crossing time: "
@@ -201,6 +213,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="I/sigma above which an observation counts as strong (10)",
     )
     cr.add_argument("--anomalous", action="store_true", help="Friedel mates apart")
+    cr.add_argument(
+        "--intensity",
+        choices=["scale", "sum", "prf"],
+        default="scale",
+        help="the intensities judged: scale (as scaling wrote them, the error "
+        "model applied), or sum or prf (corrected as scaling does, with "
+        "integration's variances: compare their trends, not their levels)",
+    )
 
     rs = sub.add_parser(
         "residuals",
@@ -858,11 +878,23 @@ def main(argv: list[str] | None = None) -> int:
                 )
         return 0
 
+    if args.command == "capture":
+        from . import capture
+
+        print(capture.run(args.indexed, args.integrated, args.bins))
+        return 0
     if args.command == "crossing":
         from . import crossing
 
         print(
-            crossing.run(args.path, args.shells, args.bins, args.strong, args.anomalous)
+            crossing.run(
+                args.path,
+                args.shells,
+                args.bins,
+                args.strong,
+                args.anomalous,
+                args.intensity,
+            )
         )
         return 0
     if args.command == "lattice-map":
