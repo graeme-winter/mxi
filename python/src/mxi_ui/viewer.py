@@ -370,16 +370,6 @@ class Viewer:
         )
         self.slider.pack(side=tk.LEFT, padx=4)
         Tooltip(self.slider, "The counts drawn darkest: lower to see faint spots")
-        if self.has_pixels:
-            pixels = ttk.Checkbutton(
-                bar, text="Pixels", variable=self.pixels, command=self.draw
-            )
-            pixels.pack(side=tk.LEFT, padx=(0, 12))
-            Tooltip(
-                pixels,
-                "The shoeboxes' pixels by class: foreground or signal blue, "
-                "background green, invalid red, overlapped purple",
-            )
         ttk.Label(bar, text="Max").pack(side=tk.LEFT)
         self.max_text = tk.StringVar(
             value="" if self.maximum is None else f"{self.maximum:g}"
@@ -535,6 +525,18 @@ class Viewer:
                 activeforeground=colour,
             )
             box.pack(side=tk.LEFT, padx=(0, 12))
+        # The shoeboxes' pixels beside the spots' layers, not on the toolbar
+        # (Graeme: the top row less crowded).
+        if self.has_pixels:
+            pixels = tk.Checkbutton(
+                self.toggles, text="Pixels", variable=self.pixels, command=self.draw
+            )
+            pixels.pack(side=tk.LEFT, padx=(0, 12))
+            Tooltip(
+                pixels,
+                "The shoeboxes' pixels by class: foreground or signal blue, "
+                "background green, invalid red, overlapped purple",
+            )
         h, w = images.frame_shape
         self.view = render.View((w, h), self._canvas_size())
         self._auto_fit = True

@@ -895,6 +895,8 @@ def test_a_strong_files_signal_pixels_are_shown_on_their_images(strong):
         v.top.geometry("800x700")
         settle(root, 20)
         assert v.has_pixels and v.pixels.get()
+        # Beside the spots' and lattices' toggles, not on the toolbar.
+        assert any(str(c.cget("text")) == "Pixels" for c in v.toggles.winfo_children())
         # Each image with a spot centred on it shows its signal pixels.
         found = False
         for _ in range(5):
