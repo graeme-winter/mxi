@@ -16,6 +16,7 @@ mxi-view imported.rflx        # Masking, Save: writes masked.rflx
 mxi find masked.rflx
 mxi-view strong.rflx          # the strong spots on the images
 mxi-view --max 20 strong.rflx # the darkest grey at 20 counts, held
+mxi-view --pixels strong.rflx # the spots' signal pixels, tinted
 ```
 
 `mxi-view` opens mxi-ui's image viewer on a file, in a window of its own; in

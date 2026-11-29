@@ -364,6 +364,105 @@ def detector_saturation(file) -> float | None:
     return None
 
 
+# --- pixel classes ------------------------------------------------------------
+
+#: The classes drawn, in the order one covers another where boxes meet: a
+#: pixel foreground in one box and background in its neighbour's shows as
+#: foreground.
+PIXEL_BACKGROUND, PIXEL_INVALID, PIXEL_OVERLAPPED, PIXEL_FOREGROUND = 1, 2, 3, 4
+
+
+def has_shoeboxes(path: str) -> bool:
+    """Whether a .rflx keeps its shoeboxes' masks -- spot finding's, or
+    integration's with --save-shoeboxes."""
+    if not path.endswith(".rflx"):
+        return False
+    h5py = h5py_with_filters()
+    try:
+        with h5py.File(path, "r") as f:
+            group = f.get("reflections")
+            return bool(group) and any(
+                isinstance(group[n], h5py.Group)
+                and "shoebox_mask" in group[n].get("shoebox", {})
+                for n in group
+            )
+    except OSError:
+        return False
+
+
+class PixelClasses:
+    """The pixel classes of a file's shoeboxes, image by image (Graeme, 29
+    November: spot finding's, or integration's with --save-shoeboxes, shown
+    in the viewer). DIALS' mask bits: Valid 1, Background 2, Foreground 4,
+    Overlapped 8 -- spot finding marks its signal pixels Valid | Foreground
+    and leaves the rest of a box 0; integration marks foreground, background,
+    and 0 where a pixel is not valid. Each box's mask is stored after the
+    last's, its size its box's, z then y then x."""
+
+    def __init__(self, path: str):
+        h5py = h5py_with_filters()
+        boxes, masks = [], []
+        with h5py.File(path, "r") as f:
+            group = f.get("reflections")
+            names = sorted(
+                (n for n in (group or {}) if isinstance(group[n], h5py.Group)),
+                key=lambda n: (len(n), n),
+            )
+            for name in names:
+                shoebox = group[name].get("shoebox")
+                if shoebox is None or "shoebox_mask" not in shoebox:
+                    continue
+                boxes.append(np.asarray(shoebox["bbox"][()], np.int64).reshape(-1, 6))
+                masks.append(np.asarray(shoebox["shoebox_mask"][()], np.uint8))
+        self.bbox = np.vstack(boxes) if boxes else np.zeros((0, 6), np.int64)
+        self.mask = np.concatenate(masks) if masks else np.zeros(0, np.uint8)
+        size = np.prod(np.maximum(self.bbox[:, 1::2] - self.bbox[:, 0::2], 0), axis=1)
+        self.start = np.concatenate([[0], np.cumsum(size)[:-1]]).astype(np.int64)
+        # Integration's boxes carry background; spot finding's do not, and
+        # their unmarked pixels are not invalid, only not signal.
+        self.integrated = bool(np.any(self.mask & 2))
+
+    def __len__(self):
+        return len(self.bbox)
+
+    def on(self, frame: int, shape, window: int = 1) -> np.ndarray:
+        """The classes on image `frame` (from 0) -- or the most covering on
+        any of frame to frame + window - 1 -- as a map the frame's shape, 0
+        where no box has a class."""
+        out = np.zeros(shape, np.uint8)
+        last = frame + max(1, int(window)) - 1
+        height, width = shape
+        hits = np.nonzero((self.bbox[:, 4] <= last) & (self.bbox[:, 5] > frame))[0]
+        for i in hits:
+            x0, x1, y0, y1, z0, z1 = (int(v) for v in self.bbox[i])
+            nx, ny = x1 - x0, y1 - y0
+            if nx <= 0 or ny <= 0:
+                continue
+            cube = self.mask[self.start[i] : self.start[i] + nx * ny * (z1 - z0)]
+            cube = cube.reshape(z1 - z0, ny, nx)[
+                max(frame, z0) - z0 : min(last + 1, z1) - z0
+            ]
+            if cube.size == 0:
+                continue
+            codes = np.zeros(cube.shape, np.uint8)
+            valid = (cube & 1) != 0
+            if self.integrated:
+                codes[valid & ((cube & 2) != 0)] = PIXEL_BACKGROUND
+                codes[~valid] = PIXEL_INVALID
+            codes[valid & ((cube & 8) != 0)] = PIXEL_OVERLAPPED
+            codes[valid & ((cube & 4) != 0)] = PIXEL_FOREGROUND
+            codes = codes.max(axis=0)
+            # Clipped to the frame: a box may run past the detector's edge.
+            cx0, cy0 = max(x0, 0), max(y0, 0)
+            cx1, cy1 = min(x1, width), min(y1, height)
+            if cx1 <= cx0 or cy1 <= cy0:
+                continue
+            part = codes[cy0 - y0 : cy1 - y0, cx0 - x0 : cx1 - x0]
+            region = out[cy0:cy1, cx0:cx1]
+            np.maximum(region, part, out=region)
+        return out
+
+
 class Images:
     """An NXmx series' frames, read as they are asked for: /entry/data, one
     dataset or several (data_000001, ...), the detector's pixel mask applied

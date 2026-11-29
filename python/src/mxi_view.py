@@ -57,6 +57,13 @@ def main(argv=None) -> int:
         help="the counts drawn darkest, held for every image (fitted to each "
         "image when not given)",
     )
+    parser.add_argument(
+        "--pixels",
+        action="store_true",
+        help="the shoeboxes' pixels by class, tinted over the image: spot "
+        "finding's signal, or integration's foreground, background and invalid "
+        "(mxi integrate --save-shoeboxes)",
+    )
     parser.add_argument("--version", action="version", version=f"mxi-view {VERSION}")
     args = parser.parse_args(argv)
     if not os.path.exists(args.experiments):
@@ -86,6 +93,7 @@ def main(argv=None) -> int:
             summing=args.sum,
             sweep=args.sweep,
             maximum=args.max,
+            pixels=args.pixels,
         )
     except Exception as e:  # noqa: BLE001 -- said, whatever it is
         print(f"mxi-view: {e}", file=sys.stderr)

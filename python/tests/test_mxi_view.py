@@ -301,3 +301,61 @@ def test_a_detectors_own_overload_marker_is_treated_as_overloaded(tmp_path):
         else:
             # Nothing says so: the marker stays, as before.
             assert np.all(frame[:3] == 65535)
+
+
+def _shoebox_file(path, boxes, masks):
+    import h5py
+
+    with h5py.File(path, "w") as f:
+        g = f.create_group("reflections/0/shoebox")
+        g.create_dataset("bbox", data=np.asarray(boxes, np.int32))
+        g.create_dataset(
+            "shoebox_mask", data=np.concatenate([np.ravel(m) for m in masks])
+        )
+    return str(path)
+
+
+def test_pixel_classes_are_read_box_by_box_and_image_by_image(tmp_path):
+    # Graeme, 29 November: spot finding's or integration's shoeboxes'
+    # pixels, shown in the viewer.
+    t = tools()
+    # A strong spot: signal (Valid | Foreground, 5) at its centre on image 3
+    # only; the rest of its box 0, which is only not signal.
+    strong = np.zeros((2, 3, 3), np.uint8)
+    strong[1, 1, 1] = 5
+    path = _shoebox_file(tmp_path / "s.rflx", [[2, 5, 4, 7, 2, 4]], [strong])
+    assert t.has_shoeboxes(path)
+    classes = t.PixelClasses(path)
+    assert not classes.integrated
+    on3 = classes.on(3, (10, 10))
+    assert on3[5, 3] == t.PIXEL_FOREGROUND and np.count_nonzero(on3) == 1
+    assert np.count_nonzero(classes.on(2, (10, 10))) == 0
+    assert np.count_nonzero(classes.on(5, (10, 10))) == 0
+    assert classes.on(2, (10, 10), window=2)[5, 3] == t.PIXEL_FOREGROUND
+    # An integrated box: background (3) around a foreground (5), one pixel
+    # invalid (0), its box running past the detector's edge.
+    box = np.full((1, 3, 4), 3, np.uint8)
+    box[0, 1, 1:3] = 5
+    box[0, 0, 0] = 0
+    path = _shoebox_file(tmp_path / "i.rflx", [[-1, 3, 0, 3, 0, 1]], [box])
+    classes = t.PixelClasses(path)
+    assert classes.integrated
+    on0 = classes.on(0, (6, 6))
+    assert on0[1, 0] == t.PIXEL_FOREGROUND and on0[1, 1] == t.PIXEL_FOREGROUND
+    assert on0[0, 0] == t.PIXEL_BACKGROUND and on0[2, 2] == t.PIXEL_BACKGROUND
+    assert on0[0, 3] == 0, "outside the box"
+    # The invalid pixel was at the box's x -1: off the detector, not drawn.
+    assert not np.any(on0 == t.PIXEL_INVALID)
+
+
+def test_classed_pixels_are_tinted_and_the_rest_left():
+    sys.path.insert(0, os.path.join(os.path.dirname(TOOLS), ""))
+    from mxi_ui import render
+
+    rgb = np.full((2, 2, 3), 200, np.uint8)
+    classes = np.array([[0, 4], [1, 2]], np.uint8)
+    out = render.tint(rgb, classes)
+    assert np.array_equal(out[0, 0], rgb[0, 0])
+    assert out[0, 1, 2] > out[0, 1, 0], "foreground towards blue"
+    assert out[1, 0, 1] > out[1, 0, 2], "background towards green"
+    assert out[1, 1, 0] > out[1, 1, 1], "invalid towards red"

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 
+import numpy as np
 import pytest
 
 tkinter = pytest.importorskip("tkinter")
@@ -880,5 +881,30 @@ def test_a_maximum_holds_the_darkest_level_and_empty_fits_again(strong):
         v.max_text.set("12.5")
         v._typed_maximum()
         assert v.ceiling.get() == 12.5 and v.maximum == 12.5
+    finally:
+        root.destroy()
+
+
+def test_a_strong_files_signal_pixels_are_shown_on_their_images(strong):
+    from mxi_ui.viewer import Viewer
+
+    root = tkinter.Tk()
+    root.withdraw()
+    v = Viewer(root, str(strong / "strong.rflx"), pixels=True)
+    try:
+        v.top.geometry("800x700")
+        settle(root, 20)
+        assert v.has_pixels and v.pixels.get()
+        # Each image with a spot centred on it shows its signal pixels.
+        found = False
+        for _ in range(5):
+            if v._classes is not None and np.any(v._classes[1] == 4):
+                found = True
+                break
+            v.step(1)
+            settle(root)
+        assert found, "signal pixels drawn on an image with spots"
+        v.pixels.set(False)
+        v.draw()  # and off again, without error
     finally:
         root.destroy()
