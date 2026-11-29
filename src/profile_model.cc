@@ -551,4 +551,163 @@ bool fit_rotation_width(const std::vector<RangeSample> &samples,
   return true;
 }
 
+bool box_profile(const Experiment &e, const Shoebox &box, double phi_c,
+                 double zeta, BoxProfile *out) {
+  BoxProfile p;
+  p.zeta = zeta;
+  const double width = Scan::radians(e.scan.osc_width);
+  bool any = false;
+  for (std::int32_t z = 0; z < box.nz(); ++z) {
+    double counts = 0.0;
+    for (std::int32_t y = 0; y < box.ny(); ++y) {
+      for (std::int32_t x = 0; x < box.nx(); ++x) {
+        const std::size_t at = box.at(x, y, z);
+        if ((box.mask[at] & shoebox_mask::kForeground) == 0)
+          continue;
+        if ((box.mask[at] & shoebox_mask::kValid) == 0)
+          return false;
+        any = true;
+        counts += static_cast<double>(box.data[at]) -
+                  static_cast<double>(box.background[at]);
+      }
+    }
+    const double image = static_cast<double>(box.bbox[4] + z) + 0.5;
+    const double centre =
+        Scan::radians(e.scan.osc_start) +
+        (image - static_cast<double>(e.scan.z_offset)) * width;
+    p.lo.push_back(centre - 0.5 * width - phi_c);
+    p.hi.push_back(centre + 0.5 * width - phi_c);
+    p.counts.push_back(counts);
+    p.total += counts;
+  }
+  if (!any || !(p.total > 0.0))
+    return false;
+  *out = p;
+  return true;
+}
+
+namespace {
+double gaussian_cdf(double x) { return 0.5 * std::erfc(-x / std::sqrt(2.0)); }
+} // namespace
+
+double box_profile_nll(const BoxProfile &p, double width) {
+  if (!(width > 0.0) || p.lo.empty())
+    return 0.0;
+  const double box =
+      gaussian_cdf(p.hi.back() / width) - gaussian_cdf(p.lo.front() / width);
+  const double inside = std::fmax(box, 1e-300);
+  double sum = 0.0;
+  for (std::size_t z = 0; z < p.counts.size(); ++z) {
+    const double share =
+        gaussian_cdf(p.hi[z] / width) - gaussian_cdf(p.lo[z] / width);
+    sum -= p.counts[z] * std::log(std::fmax(share / inside, 1e-5));
+  }
+  return sum;
+}
+
+namespace {
+double measured_width(const BoxProfile &p, double sigma_c, double w0) {
+  const double z = std::fabs(p.zeta);
+  return std::sqrt(sigma_c * sigma_c / (z * z) + w0 * w0);
+}
+} // namespace
+
+JointWidthFit fit_measured_width(const std::vector<BoxProfile> &profiles,
+                                 const std::vector<std::size_t> &bin,
+                                 std::size_t bins) {
+  JointWidthFit out;
+  std::vector<std::vector<std::size_t>> members(bins);
+  for (std::size_t k = 0; k < profiles.size(); ++k)
+    if (bin[k] < bins)
+      members[bin[k]].push_back(k);
+  const double floor_width = Scan::radians(0.0005),
+               ceiling = Scan::radians(2.0);
+  const auto bin_nll = [&](std::size_t b, double sc, double w0) {
+    double sum = 0.0;
+    for (std::size_t k : members[b])
+      sum += box_profile_nll(profiles[k], measured_width(profiles[k], sc, w0));
+    return sum;
+  };
+  const auto fit_bins = [&](double w0) {
+    for_each_block(bins, [&](std::size_t b) {
+      out.sigma_c[b] = golden_minimum(
+          [&](double sc) { return bin_nll(b, sc, w0); }, floor_width, ceiling);
+    });
+  };
+  const auto total = [&](double w0) {
+    return block_sum(profiles.size(), [&](std::size_t k) {
+      return bin[k] < bins
+                 ? box_profile_nll(
+                       profiles[k],
+                       measured_width(profiles[k], out.sigma_c[bin[k]], w0))
+                 : 0.0;
+    });
+  };
+  out.sigma_c.assign(bins, 0.0);
+  fit_bins(0.0);
+  out.nll_without = total(0.0);
+  double previous = out.nll_without;
+  for (out.rounds = 1; out.rounds <= 30; ++out.rounds) {
+    out.w0 = golden_minimum([&](double w) { return total(w); }, 0.0, ceiling);
+    fit_bins(out.w0);
+    const double now = total(out.w0);
+    out.nll_with = now;
+    if (std::fabs(previous - now) <= 1e-9 * std::fabs(now))
+      break;
+    previous = now;
+  }
+  return out;
+}
+
+double fit_measured_factor(const std::vector<BoxProfile> &profiles,
+                           const std::vector<double> &sigma_c, double w0) {
+  return golden_minimum(
+      [&](double f) {
+        return block_sum(profiles.size(), [&](std::size_t k) {
+          return box_profile_nll(
+              profiles[k], measured_width(profiles[k], f * sigma_c[k], w0));
+        });
+      },
+      0.1, 5.0);
+}
+
+TailFractions tail_fractions(const std::vector<BoxProfile> &profiles,
+                             const std::vector<double> &width) {
+  TailFractions out;
+  double all = 0.0, truncated = 0.0;
+  for (std::size_t k = 0; k < profiles.size(); ++k) {
+    const BoxProfile &p = profiles[k];
+    const double w = width[k];
+    if (!(w > 0.0) || p.lo.empty())
+      continue;
+    const double box =
+        gaussian_cdf(p.hi.back() / w) - gaussian_cdf(p.lo.front() / w);
+    if (!(box > 0.0))
+      continue;
+    truncated += box < 0.99 ? 1.0 : 0.0;
+    for (std::size_t z = 0; z < p.counts.size(); ++z) {
+      const double centre = std::fabs(0.5 * (p.lo[z] + p.hi[z]));
+      const double share =
+          (gaussian_cdf(p.hi[z] / w) - gaussian_cdf(p.lo[z] / w)) / box;
+      if (centre > 3.0 * w) {
+        out.observed3 += p.counts[z];
+        out.model3 += share * p.total;
+      }
+      if (centre > 4.0 * w) {
+        out.observed4 += p.counts[z];
+        out.model4 += share * p.total;
+      }
+    }
+    all += p.total;
+  }
+  if (all > 0.0) {
+    out.observed3 /= all;
+    out.model3 /= all;
+    out.observed4 /= all;
+    out.model4 /= all;
+  }
+  out.truncated = profiles.empty() ? 0.0 : truncated / profiles.size();
+  return out;
+}
+
 } // namespace mxi

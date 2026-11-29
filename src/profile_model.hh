@@ -155,6 +155,58 @@ bool fit_rotation_width(const std::vector<RangeSample> &samples,
                         double osc_width_deg, double sigma_ref_deg,
                         RotationWidth *out, std::size_t bins = 8);
 
+// --------------------------------------------------------------------------
+// Widths measured from integrated shoeboxes (mxi profile --measured)
+// --------------------------------------------------------------------------
+//
+// Graeme, 29 November: the widths above come from spot finding's pixels, cut
+// at its threshold, so weak spots -- mostly at high resolution -- look
+// narrower than they are; and integration's boxes cut the strong spots' tails
+// too (a tenth of the strongest overrun theirs at three sigma). So: from an
+// integration with wide boxes, every image of each box, its foreground's
+// counts less background summed with their sign, and the likelihood
+// conditioned on the box -- each image's share of the model over the share
+// inside the box -- so that what the box cut is not counted as absent.
+
+//: One reflection's profile in rotation from its integrated shoebox.
+struct BoxProfile {
+  double zeta = 0.0;
+  std::vector<double> lo, hi; //: each image's phi range less phi_c, radians
+  std::vector<double> counts; //: its foreground less background, signed
+  double total = 0.0;
+};
+
+//: False if any foreground pixel is invalid -- a gap would shape the profile
+//: -- or the box has no foreground.
+bool box_profile(const Experiment &e, const Shoebox &box, double phi_c,
+                 double zeta, BoxProfile *out);
+
+//: Its negative log-likelihood for a width in phi of `width` radians, a
+//: Gaussian truncated to the box: -sum c_z log(P_z / F), P_z the image's share,
+//: F the box's. Shares floored, so that one noisy tail image, its counts
+//: negative and its share near nothing, cannot decide the answer.
+double box_profile_nll(const BoxProfile &p, double width);
+
+//: The joint fit of fit_joint_width over box profiles: the width in phi
+//: sqrt((sigma_c(bin) / |zeta|)^2 + w0^2). Radians.
+JointWidthFit fit_measured_width(const std::vector<BoxProfile> &profiles,
+                                 const std::vector<std::size_t> &bin,
+                                 std::size_t bins);
+
+//: One factor on every profile's crystal width, as fit_width_factor.
+double fit_measured_factor(const std::vector<BoxProfile> &profiles,
+                           const std::vector<double> &sigma_c, double w0);
+
+//: The tails: the counts on images whose centres lie beyond 3 and 4 widths
+//: of the prediction, as a fraction of all the counts, observed and as the
+//: Gaussian truncated to the same boxes has it. Over a set, counts-weighted.
+struct TailFractions {
+  double observed3 = 0.0, model3 = 0.0, observed4 = 0.0, model4 = 0.0;
+  double truncated = 0.0; //: share of profiles whose box holds under 0.99
+};
+TailFractions tail_fractions(const std::vector<BoxProfile> &profiles,
+                             const std::vector<double> &width);
+
 //: One factor f on every sample's crystal width, the rest held: phi width^2 =
 //: (f sigma_c / |zeta|)^2 + w0^2. Near one in every bin of 1/|zeta| where the
 //: model holds; falling with 1/|zeta| where part of the width does not scale

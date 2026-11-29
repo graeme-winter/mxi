@@ -788,6 +788,11 @@ Estimate the Gaussian profile model from the strong spots' shoeboxes.
   --min-zeta Z      drop reflections whose zeta is below Z (0.05)
   --bins N          also sigma_M fitted in N bins of resolution and of
                     1/|zeta|, and Nave's block-size model over the former
+  --measured        widths measured from an INTEGRATED table's shoeboxes
+                    (mxi integrate --n-sigma 6 --save-shoeboxes): every
+                    image of each box, each box's cut allowed for; the
+                    two-part width, its factor by 1/|zeta|, and the tails
+  --min-i-over-sigma X  with --measured, reflections above X (10)
   --compare --compare-sigma-b B --compare-sigma-m M
                     also report the captured fraction for another pair,
                     to see which of them the data prefers

@@ -42,6 +42,14 @@ void usage(const char *program) {
       "  --bins N          also sigma_M fitted in N bins of resolution and of\n"
       "                    1/|zeta|, and Nave's block-size model over the "
       "former\n"
+      "  --measured        widths measured from an INTEGRATED table's "
+      "shoeboxes\n"
+      "                    (mxi integrate --n-sigma 6 --save-shoeboxes): "
+      "every\n"
+      "                    image of each box, each box's cut allowed for; the\n"
+      "                    two-part width, its factor by 1/|zeta|, and the "
+      "tails\n"
+      "  --min-i-over-sigma X  with --measured, reflections above X (10)\n"
       "  --compare --compare-sigma-b B --compare-sigma-m M\n"
       "                    also report the captured fraction for another "
       "pair,\n"
@@ -262,14 +270,194 @@ void print_binned_sigma_m(const std::vector<RangeSample> &samples,
   }
 }
 
+// mxi profile --measured (Graeme, 29 November): widths from an integration's
+// own shoeboxes, every image of each box, counts less background with their
+// sign, the likelihood conditioned on the box (box_profile, profile_model.hh)
+// -- neither spot finding's threshold nor integration's box cutting them short.
+int run_measured(const ExperimentList &experiments, const Table &reflections,
+                 const std::vector<Shoebox> &boxes, double min_i_over_sigma,
+                 double min_zeta, std::size_t bins) {
+  const Experiment &e = experiments[0];
+  for (const char *need :
+       {"s1", "xyzcal.mm", "intensity.sum.value", "intensity.sum.variance"}) {
+    if (!reflections.has(need)) {
+      mxi::eprint("mxi profile --measured: the table has no %s column: an "
+                  "integrated table, with shoeboxes (mxi integrate "
+                  "--save-shoeboxes), is what it measures\n",
+                  need);
+      return 1;
+    }
+  }
+  const Column &s = reflections.at("s1");
+  const Column &cal = reflections.at("xyzcal.mm");
+  const Column &isum = reflections.at("intensity.sum.value");
+  const Column &vsum = reflections.at("intensity.sum.variance");
+  const bool has_p = reflections.has("partiality");
+  std::vector<BoxProfile> profiles;
+  std::vector<double> spacing;
+  std::size_t weak = 0, partial = 0, axis = 0, invalid = 0;
+  for (std::size_t i = 0; i < reflections.nrows && i < boxes.size(); ++i) {
+    const double v = vsum.real(i, 0);
+    if (!(v > 0.0) || isum.real(i, 0) / std::sqrt(v) < min_i_over_sigma) {
+      ++weak;
+      continue;
+    }
+    if (has_p && reflections.at("partiality").real(i, 0) < 0.99) {
+      ++partial;
+      continue;
+    }
+    const Vec3 beam{s.real(i, 0), s.real(i, 1), s.real(i, 2)};
+    const double zeta = compute_zeta(e, beam);
+    if (std::fabs(zeta) < min_zeta) {
+      ++axis;
+      continue;
+    }
+    BoxProfile p;
+    if (boxes[i].nz() < 1 || boxes[i].mask.empty() ||
+        !box_profile(e, boxes[i], cal.real(i, 2), zeta, &p)) {
+      ++invalid;
+      continue;
+    }
+    profiles.push_back(p);
+    spacing.push_back(1.0 / (beam - e.beam.s0()).norm());
+  }
+  mxi::print("\nWidths measured from the integrated shoeboxes: %zu reflections "
+             "(left out: %zu with I/sigma below %g, %zu partial, %zu near the "
+             "axis, %zu with a foreground pixel invalid or no box)\n",
+             profiles.size(), weak, min_i_over_sigma, partial, axis, invalid);
+  if (profiles.size() < bins * 30) {
+    mxi::eprint("mxi profile --measured: too few reflections to fit\n");
+    return 1;
+  }
+  const double deg = 180.0 / 3.14159265358979323846;
+  std::vector<std::size_t> order(profiles.size());
+  for (std::size_t k = 0; k < order.size(); ++k)
+    order[k] = k;
+  std::stable_sort(
+      order.begin(), order.end(),
+      [&](std::size_t a, std::size_t b) { return spacing[a] > spacing[b]; });
+  std::vector<std::size_t> bin(profiles.size());
+  std::vector<double> mid(bins);
+  for (std::size_t r = 0; r < order.size(); ++r)
+    bin[order[r]] = r * bins / order.size();
+  for (std::size_t b = 0; b < bins; ++b)
+    mid[b] = spacing
+        [order[(order.size() * b / bins + order.size() * (b + 1) / bins) / 2]];
+  const JointWidthFit fit = fit_measured_width(profiles, bin, bins);
+  std::vector<double> width(profiles.size()), crystal(profiles.size());
+  for (std::size_t k = 0; k < profiles.size(); ++k) {
+    crystal[k] = fit.sigma_c[bin[k]];
+    const double z = std::fabs(profiles[k].zeta);
+    width[k] = std::sqrt(crystal[k] * crystal[k] / (z * z) + fit.w0 * fit.w0);
+  }
+  mxi::print("The width in rotation angle, (sigma_c(d) / |zeta|)^2 + w0^2, "
+             "each box's cut allowed for:\n");
+  mxi::print("  w0 %.4f degrees, fixed in rotation angle; the likelihood "
+             "better by %.4g (%d rounds)\n",
+             fit.w0 * deg, fit.nll_without - fit.nll_with, fit.rounds);
+  const auto tails_of = [&](const std::vector<std::size_t> &which) {
+    std::vector<BoxProfile> ps;
+    std::vector<double> ws;
+    for (std::size_t k : which) {
+      ps.push_back(profiles[k]);
+      ws.push_back(width[k]);
+    }
+    return tail_fractions(ps, ws);
+  };
+  mxi::print("  %8s %9s %8s   %-17s %-17s %8s\n", "d (A)", "sigma_c", "spots",
+             "beyond 3: seen  G", "beyond 4: seen  G", "cut");
+  for (std::size_t b = 0; b < bins; ++b) {
+    std::vector<std::size_t> which;
+    for (std::size_t k = 0; k < profiles.size(); ++k)
+      if (bin[k] == b)
+        which.push_back(k);
+    const TailFractions t = tails_of(which);
+    mxi::print("  %8.2f %9.4f %8zu   %7.4f %8.4f  %7.4f %8.4f  %7.1f%%\n",
+               mid[b], fit.sigma_c[b] * deg, which.size(), t.observed3,
+               t.model3, t.observed4, t.model4, 100.0 * t.truncated);
+  }
+  // By 1/|zeta|: the factor, w0 zero and fitted, and the tails.
+  std::vector<std::size_t> by_t(profiles.size());
+  for (std::size_t k = 0; k < by_t.size(); ++k)
+    by_t[k] = k;
+  std::stable_sort(by_t.begin(), by_t.end(), [&](std::size_t a, std::size_t b) {
+    return std::fabs(profiles[a].zeta) > std::fabs(profiles[b].zeta);
+  });
+  // The crystal's widths with w0 held at zero, for the factor's comparison:
+  // each bin's joint width times the factor that fits it best without w0.
+  JointWidthFit plain;
+  plain.sigma_c.assign(bins, 0.0);
+  for (std::size_t b = 0; b < bins; ++b) {
+    std::vector<BoxProfile> part;
+    std::vector<double> own;
+    for (std::size_t k = 0; k < profiles.size(); ++k)
+      if (bin[k] == b) {
+        part.push_back(profiles[k]);
+        own.push_back(fit.sigma_c[b]);
+      }
+    plain.sigma_c[b] = fit.sigma_c[b] * fit_measured_factor(part, own, 0.0);
+  }
+  mxi::print("\n  by crossing time, 1/|zeta|, fast to slow: the factor on the "
+             "crystal's widths (one where the model holds), and the tails\n");
+  mxi::print("  %18s %9s %9s   %-17s\n", "1/|zeta|", "w0 zero", "w0 fitted",
+             "beyond 3: seen  G");
+  for (std::size_t b = 0; b < bins; ++b) {
+    const std::size_t lo = by_t.size() * b / bins,
+                      hi = by_t.size() * (b + 1) / bins;
+    std::vector<BoxProfile> part;
+    std::vector<double> wp, wj;
+    std::vector<std::size_t> which;
+    for (std::size_t r = lo; r < hi; ++r) {
+      part.push_back(profiles[by_t[r]]);
+      wp.push_back(plain.sigma_c[bin[by_t[r]]]);
+      wj.push_back(crystal[by_t[r]]);
+      which.push_back(by_t[r]);
+    }
+    const TailFractions t = tails_of(which);
+    mxi::print("  %8.2f - %7.2f %9.3f %9.3f   %7.4f %8.4f\n",
+               1.0 / std::fabs(profiles[by_t[lo]].zeta),
+               1.0 / std::fabs(profiles[by_t[hi - 1]].zeta),
+               fit_measured_factor(part, wp, 0.0),
+               fit_measured_factor(part, wj, fit.w0), t.observed3, t.model3);
+  }
+  // Nave over the crystal's part.
+  double sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (std::size_t b = 0; b < bins; ++b) {
+    const double x = mid[b] * mid[b], y = fit.sigma_c[b] * fit.sigma_c[b];
+    sx += x;
+    sy += y;
+    sxx += x * x;
+    sxy += x * y;
+  }
+  const double n = static_cast<double>(bins);
+  const double slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+  const double intercept = (sy - slope * sx) / n;
+  if (slope > 0.0 && intercept > 0.0)
+    mxi::print("\nNave's model over the crystal's part: omega %.4f degrees, "
+               "s %.0f A (%.2f micrometres)\n",
+               std::sqrt(intercept) * deg, 1.0 / std::sqrt(slope),
+               1.0e-4 / std::sqrt(slope));
+  else
+    mxi::print("\nNave's model over the crystal's part: no finite block size "
+               "(slope %.3g, intercept %.3g)\n",
+               slope, intercept);
+  mxi::print("\n  seen, G: the counts on images beyond 3 (4) widths of the "
+             "prediction, as a share of all, measured and as the Gaussian cut "
+             "to the same boxes has it; cut: the share of boxes holding under "
+             "0.99 of the Gaussian. Widths want boxes wide enough not to cut "
+             "much -- mxi integrate --n-sigma 6 --save-shoeboxes.\n");
+  return 0;
+}
+
 int run_profile(int argc, char **argv) {
-  const std::set<std::string> known = {"--timing",          "--all",
-                                       "--n-sigma",         "--min-zeta",
-                                       "--compare",         "--compare-sigma-b",
-                                       "--compare-sigma-m", "--bins"};
-  const std::set<std::string> takes_value = {"--n-sigma", "--min-zeta",
-                                             "--compare-sigma-b",
-                                             "--compare-sigma-m", "--bins"};
+  const std::set<std::string> known = {
+      "--timing",          "--all",     "--n-sigma",
+      "--min-zeta",        "--compare", "--compare-sigma-b",
+      "--compare-sigma-m", "--bins",    "--measured",
+      "--min-i-over-sigma"};
+  const std::set<std::string> takes_value = {
+      "--n-sigma",         "--min-zeta", "--compare-sigma-b",
+      "--compare-sigma-m", "--bins",     "--min-i-over-sigma"};
   Arguments args = parse_arguments(argc, argv, known, takes_value);
   // One .rflx stands for the experiment list and the reflections
   // (docs/rflx.md).
@@ -309,6 +497,11 @@ int run_profile(int argc, char **argv) {
                   args.positional[1].c_str());
       return 1;
     }
+    if (args.has("--measured"))
+      return run_measured(experiments, reflections, boxes,
+                          args.number("--min-i-over-sigma", 10.0),
+                          args.number("--min-zeta", 0.05),
+                          static_cast<std::size_t>(args.number("--bins", 8)));
     if (!reflections.has("s1")) {
       mxi::eprint("mxi profile: %s has no s1 column, so there is nothing to "
                   "measure the spread of each spot about\n",

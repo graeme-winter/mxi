@@ -7,6 +7,12 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 ## Unreleased -- since 1.3.4
 
 **New**
+- mxi profile --measured: widths in rotation angle measured from an integrated
+  table's shoeboxes, every image of each box, each box's cut allowed for --
+  the two-part width, its factor by 1/|zeta| and the profiles' tails. On
+  insulin the width fixed in rotation angle is confirmed, the crystal's part
+  does not grow at low resolution, and about 2 per cent of each spot lies
+  beyond 3 widths, six times a Gaussian's (docs/integration.md).
 - mxeq crossing reports each cell's bias (the strong reflections' median
   deviation from their equivalents, per cent) and takes --fully-measured: on
   insulin near-axis intensities sit up to 4 per cent above their equivalents,

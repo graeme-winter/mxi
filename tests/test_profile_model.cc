@@ -5,6 +5,7 @@
 // tuned onto a right answer. So these tests plant a spread and check it comes
 // back, which is a statement about the estimator rather than about agreement.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <random>
@@ -793,4 +794,98 @@ TEST(the_rotation_width_for_integration_is_fitted_from_planted_spots) {
   check::close(width.sigma_c[0], 0.05, 0.005, "its crystal width");
   check::close(width.sigma_c[1], 0.10, 0.01, "the low-resolution one's");
   check::close(width.sigma_ref, 0.08, 0.0, "sigma_M kept as the unit");
+}
+
+namespace {
+
+// Box profiles from known widths: images of `osc` radians about a prediction
+// offset within one image, the box `half` widths either side, the counts a
+// Gaussian's shares -- or, with `heavy`, 15 per cent of them three times as
+// wide -- with background noise added.
+std::vector<mxi::BoxProfile>
+planted_profiles(const std::vector<double> &sigma_c, double w0, double half,
+                 bool heavy, std::vector<std::size_t> *bin) {
+  std::mt19937 rng(17);
+  std::uniform_real_distribution<double> u(0.0, 1.0);
+  std::normal_distribution<double> noise(0.0, 3.0);
+  const double osc = mxi::Scan::radians(0.1);
+  const auto cdf = [](double x) {
+    return 0.5 * std::erfc(-x / std::sqrt(2.0));
+  };
+  std::vector<mxi::BoxProfile> out;
+  for (int r = 0; r < 3000; ++r) {
+    const std::size_t b = static_cast<std::size_t>(r) % sigma_c.size();
+    mxi::BoxProfile p;
+    p.zeta = 0.2 + 0.8 * u(rng);
+    const double w = std::sqrt(std::pow(sigma_c[b] / p.zeta, 2.0) + w0 * w0);
+    const double offset = (u(rng) - 0.5) * osc;
+    // The box's half-depth (n + 1/2) images, no more than `half` widths: a
+    // box that cuts, when `half` is small.
+    const int n =
+        std::max(1, static_cast<int>(std::floor(half * w / osc - 0.5)));
+    for (int k = -n; k <= n; ++k) {
+      const double lo = (k - 0.5) * osc + offset, hi = lo + osc;
+      double share = cdf(hi / w) - cdf(lo / w);
+      if (heavy)
+        share =
+            0.85 * share + 0.15 * (cdf(hi / (3.0 * w)) - cdf(lo / (3.0 * w)));
+      const double counts = 20000.0 * share + noise(rng);
+      p.lo.push_back(lo);
+      p.hi.push_back(hi);
+      p.counts.push_back(counts);
+      p.total += counts;
+    }
+    out.push_back(p);
+    bin->push_back(b);
+  }
+  return out;
+}
+
+} // namespace
+
+TEST(widths_measured_in_boxes_that_cut_them_are_not_cut_short) {
+  // Graeme, 29 November: integration's boxes cut a tenth of the strongest
+  // spots' tails, so widths from them want the cut allowed for.
+  const std::vector<double> sigma_c = {mxi::Scan::radians(0.10),
+                                       mxi::Scan::radians(0.04)};
+  const double w0 = mxi::Scan::radians(0.07);
+  std::vector<std::size_t> bin;
+  const std::vector<mxi::BoxProfile> profiles =
+      planted_profiles(sigma_c, w0, 2.0, false, &bin);
+  const mxi::JointWidthFit fit = mxi::fit_measured_width(profiles, bin, 2);
+  check::close(fit.w0, w0, 0.1 * w0, "w0, from boxes that cut");
+  check::close(fit.sigma_c[0], sigma_c[0], 0.1 * sigma_c[0],
+               "the wider crystal");
+  check::close(fit.sigma_c[1], sigma_c[1], 0.15 * sigma_c[1], "the narrower");
+  std::vector<double> widths;
+  for (std::size_t k = 0; k < profiles.size(); ++k)
+    widths.push_back(
+        std::sqrt(std::pow(fit.sigma_c[bin[k]] / profiles[k].zeta, 2.0) +
+                  fit.w0 * fit.w0));
+  // Boxes of no more than two widths either side: each holds at most 95 per
+  // cent of its profile.
+  check::is_true(mxi::tail_fractions(profiles, widths).truncated > 0.9,
+                 "nearly every box cuts its profile");
+}
+
+TEST(heavy_tails_show_beyond_three_widths_and_a_gaussian_does_not) {
+  const std::vector<double> sigma_c = {mxi::Scan::radians(0.06)};
+  for (const bool heavy : {false, true}) {
+    std::vector<std::size_t> bin;
+    const std::vector<mxi::BoxProfile> profiles =
+        planted_profiles(sigma_c, 0.0, 8.0, heavy, &bin);
+    const mxi::JointWidthFit fit = mxi::fit_measured_width(profiles, bin, 1);
+    std::vector<double> widths;
+    for (std::size_t k = 0; k < profiles.size(); ++k)
+      widths.push_back(std::sqrt(
+          std::pow(fit.sigma_c[0] / profiles[k].zeta, 2.0) + fit.w0 * fit.w0));
+    const mxi::TailFractions tails = mxi::tail_fractions(profiles, widths);
+    if (heavy)
+      check::is_true(
+          tails.observed3 > 3.0 * tails.model3 + 0.01,
+          "heavy tails: far more beyond three widths than a Gaussian");
+    else
+      check::close(tails.observed3, tails.model3, 0.002,
+                   "a Gaussian: as much beyond three widths as it should");
+  }
 }

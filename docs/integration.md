@@ -1025,3 +1025,43 @@ there too small, as before; widen leaves the bias as single's. The scatter near
 the axis stays (SdF 1.15 against 1.16): bias and excess scatter are two things
 there. So the widths at high resolution measured from the integrated shoeboxes,
 uncut, are what the two-part width wants next.
+
+## Widths measured from integrated shoeboxes: mxi profile --measured (29 November)
+
+Graeme: capture still finds a tenth of the strongest spots running past their
+boxes even with widen, so widths measured from integrated shoeboxes must allow
+for the box cutting them. mxi profile --measured takes an integrated table with
+shoeboxes (mxi integrate --n-sigma 6 --save-shoeboxes): each reflection above an
+I/sigma (10 by default), fully recorded, every foreground pixel valid; every
+image of its box, the foreground's counts less background summed with their sign
+(box_profile -- spot finding's estimator clips each pixel at zero, which in wide
+boxes turns background noise into tails); and the likelihood conditioned on the
+box, each image's share of the model over the box's share (box_profile_nll),
+floored so that one noisy tail image cannot decide it. The two-part width fitted
+to that (fit_measured_width), the factor by 1/|zeta| (fit_measured_factor), and
+the tails: the counts on images beyond 3 and 4 widths as a share of all, seen
+and as the Gaussian cut to the same boxes has it (tail_fractions). Tested with
+widths planted in boxes of no more than two widths either side, recovered within
+10 to 15 per cent, and with heavy tails (15 per cent of a spot three times as
+wide) told from a Gaussian.
+
+Saved shoeboxes are large at wide n_sigma -- on insulin 180 kB a reflection at 6
+against 28 kB at 3 -- and integration's peak memory with them about seven times
+the raw boxes: a whole data set's will not fit. Widths are the crystal's and the
+instrument's, so a wedge serves: --first-image and --last-image, and --min-zeta
+to drop the deepest near-axis boxes.
+
+Insulin, the first 30 images at n_sigma 5, 641 reflections: w0 0.089 degrees
+(0.071 from spot finding's pixels) and the factor by 1/|zeta| flat with it, 0.96
+to 1.03, against 1.16 to 0.81 without -- the width fixed in rotation angle
+confirmed. But the crystal's part does not grow at low resolution: sigma_c 0.060
+to 0.085 degrees from 6 to 2.7 A, 0.104 at 2.3 -- no block-size term; the
+threefold rise from spot finding's pixels was the threshold, which the
+equal-strength control did not remove, the threshold going by each pixel's peak
+and the background, not a spot's total. And the profiles are heavy-tailed at
+every resolution and crossing time: about 2 per cent of the counts beyond 3
+widths, the Gaussian 0.3; 0.2 to 0.5 beyond 4, the Gaussian 0.01; a little more
+for slow crossings (2.0 to 2.3 against 1.4 to 1.5). That accounts for capture
+better than wider low-resolution widths did: a tail shows above threshold only
+on a strong spot, and the strong spots are at low resolution. One crystal,
+thirty images; Graeme's crystals to say how general.
