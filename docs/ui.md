@@ -154,6 +154,13 @@ small circle; each layer can be hidden.
   detector's saturation value, or its count cutoff, are overloaded and drawn
   as nothing, as are those at the data type's limit -- 32-bit frames from a
   detector read out 16-bit keep its 65535 marker below the type's.
+- **Pixels**, where the file keeps its shoeboxes -- spot finding's, or
+  integration's with `--save-shoeboxes`: each box's pixels by class, tinted
+  over the image on the images the box spans: foreground blue, background
+  green, invalid red, overlapped purple; spot finding's boxes show their
+  signal pixels only, the rest of a box being merely not signal. Reduced as
+  the image is, a block of pixels showing its most covering class
+  (`mxi-view --pixels` to start so).
 - **Under the cursor**: the pixel, its counts and its resolution.
 
 ### Untrusted regions

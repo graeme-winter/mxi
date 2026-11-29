@@ -87,6 +87,29 @@ def colour(values, top, scheme="grey"):
     return np.dstack([g, g, g])
 
 
+#: Each pixel class's tint (mxi_tools.PixelClasses): foreground or signal
+#: blue, background green, invalid red, overlapped purple.
+PIXEL_TINTS = {
+    1: (60, 170, 60),
+    2: (220, 40, 40),
+    3: (160, 70, 200),
+    4: (30, 110, 255),
+}
+
+
+def tint(rgb, classes, alpha=0.5):
+    """RGB bytes with each classed pixel blended towards its class's colour;
+    `classes` reduced as the image was, the same shape."""
+    out = rgb.astype(np.float32)
+    for code, colour in PIXEL_TINTS.items():
+        where = classes == code
+        if np.any(where):
+            out[where] = (1.0 - alpha) * out[where] + alpha * np.asarray(
+                colour, np.float32
+            )
+    return out.astype(np.uint8)
+
+
 def ppm(rgb):
     """RGB bytes as a PPM image, which Tk's PhotoImage reads with no other
     library."""

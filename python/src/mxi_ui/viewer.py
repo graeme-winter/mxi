@@ -185,11 +185,18 @@ class Viewer:
         summing=1,
         sweep=0,
         maximum=None,
+        pixels=False,
     ):
         self.path = path
         # The counts drawn darkest, held where given (mxi-view --max, or the
         # Max box): fitted to each image otherwise.
         self.maximum = float(maximum) if maximum else None
+        # The shoeboxes' pixel classes tinted over the image (Graeme, 29
+        # November): where the file keeps them, read when first shown.
+        self.has_pixels = mxi_tools.has_shoeboxes(path)
+        self.pixels = tk.BooleanVar(value=bool(pixels) and self.has_pixels)
+        self._pixel_classes = None
+        self._classes = None  # (frame, window, region, scale) and the map
         self.on_saved = on_saved  # told masked.rflx's path when saved
         # Save's file, and the directory it and mxi_mask.json go in: beside
         # the file shown (mxi-ui), or where mxi-view is run.
@@ -238,6 +245,7 @@ class Viewer:
         self.view = None
         self.photo = None
         self.frame = None
+        self.frame_index = 0
         self._drag = None
         self._reduced = None
         self._last_wheel = -1e9
@@ -362,6 +370,16 @@ class Viewer:
         )
         self.slider.pack(side=tk.LEFT, padx=4)
         Tooltip(self.slider, "The counts drawn darkest: lower to see faint spots")
+        if self.has_pixels:
+            pixels = ttk.Checkbutton(
+                bar, text="Pixels", variable=self.pixels, command=self.draw
+            )
+            pixels.pack(side=tk.LEFT, padx=(0, 12))
+            Tooltip(
+                pixels,
+                "The shoeboxes' pixels by class: foreground or signal blue, "
+                "background green, invalid red, overlapped purple",
+            )
         ttk.Label(bar, text="Max").pack(side=tk.LEFT)
         self.max_text = tk.StringVar(
             value="" if self.maximum is None else f"{self.maximum:g}"
@@ -578,6 +596,7 @@ class Viewer:
         # its bad and overloaded pixels zero, adding nothing).
         images.window = self._summed()
         self.frame = images.summed(n - 1) if images.window > 1 else images.frame(n - 1)
+        self.frame_index = n - 1
         if fit_contrast:
             self._set_top(
                 self.maximum
@@ -603,6 +622,18 @@ class Viewer:
             return
         self.maximum = value
         self.show(fit_contrast=True)
+
+    def _reduced_classes(self, key):
+        """The pixel classes on the image shown, reduced as the image is:
+        the most covering class of each block, as its counts are the most."""
+        if self._pixel_classes is None:
+            self._pixel_classes = mxi_tools.PixelClasses(self.path)
+        window = self._summed()
+        wanted = (self.frame_index, window) + key[1:]
+        if self._classes is None or self._classes[0] != wanted:
+            classes = self._pixel_classes.on(self.frame_index, self.frame.shape, window)
+            self._classes = (wanted, render.reduce(classes, key[1], key[2])[0])
+        return self._classes[1]
 
     # --- drawing ------------------------------------------------------------
 
@@ -638,6 +669,8 @@ class Viewer:
             self._reduced = (key, render.reduce(self.frame, key[1], key[2]))
         reduced, (x0, y0) = self._reduced[1]
         rgb = render.colour(reduced, self.ceiling.get(), self.scheme.get())
+        if self.pixels.get():
+            rgb = render.tint(rgb, self._reduced_classes(key))
         # Pixel for pixel on the canvas (the scale is whole: render.snap),
         # its top left where its first detector pixel is.
         self.photo = tk.PhotoImage(data=render.ppm(rgb), format="PPM")

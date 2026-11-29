@@ -7,6 +7,10 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 ## Unreleased -- since 1.3.4
 
 **New**
+- mxi-view --pixels, and a Pixels box in the viewer: where a file keeps its
+  shoeboxes (spot finding's, or integration's with --save-shoeboxes), each
+  box's pixels by class tinted over the image -- foreground or signal,
+  background, invalid, overlapped.
 - mxi-view --max N, and a Max box beside the contrast slider: the darkest grey
   held at a number of counts through new images and sums. The viewer treats
   pixels at the detector's saturation value or count cutoff as overloaded, not
