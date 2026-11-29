@@ -184,8 +184,12 @@ class Viewer:
         where=None,
         summing=1,
         sweep=0,
+        maximum=None,
     ):
         self.path = path
+        # The counts drawn darkest, held where given (mxi-view --max, or the
+        # Max box): fitted to each image otherwise.
+        self.maximum = float(maximum) if maximum else None
         self.on_saved = on_saved  # told masked.rflx's path when saved
         # Save's file, and the directory it and mxi_mask.json go in: beside
         # the file shown (mxi-ui), or where mxi-view is run.
@@ -358,6 +362,18 @@ class Viewer:
         )
         self.slider.pack(side=tk.LEFT, padx=4)
         Tooltip(self.slider, "The counts drawn darkest: lower to see faint spots")
+        ttk.Label(bar, text="Max").pack(side=tk.LEFT)
+        self.max_text = tk.StringVar(
+            value="" if self.maximum is None else f"{self.maximum:g}"
+        )
+        max_box = ttk.Entry(bar, textvariable=self.max_text, width=7)
+        max_box.pack(side=tk.LEFT, padx=(2, 12))
+        max_box.bind("<Return>", self._typed_maximum)
+        Tooltip(
+            max_box,
+            "The counts drawn darkest, held through new images and sums: "
+            "Return to set, empty for fitted to each image",
+        )
         maps = ttk.Combobox(
             bar,
             textvariable=self.scheme,
@@ -563,10 +579,30 @@ class Viewer:
         images.window = self._summed()
         self.frame = images.summed(n - 1) if images.window > 1 else images.frame(n - 1)
         if fit_contrast:
-            top = mxi_tools.display_top(self.frame)
-            self.slider.configure(to=max(10.0, 20 * top))
-            self.ceiling.set(top)
+            self._set_top(
+                self.maximum
+                if self.maximum is not None
+                else mxi_tools.display_top(self.frame)
+            )
         self.draw()
+
+    def _set_top(self, top):
+        """The counts drawn darkest, the slider ranging to twenty times them."""
+        self.slider.configure(to=max(10.0, 20 * top))
+        self.ceiling.set(top)
+
+    def _typed_maximum(self, _event=None):
+        """The Max box: a number holds the darkest level there, through new
+        images and sums; empty, fitted to each image again."""
+        text = self.max_text.get().strip()
+        try:
+            value = float(text) if text else None
+        except ValueError:
+            return
+        if value is not None and not value > 0:
+            return
+        self.maximum = value
+        self.show(fit_contrast=True)
 
     # --- drawing ------------------------------------------------------------
 

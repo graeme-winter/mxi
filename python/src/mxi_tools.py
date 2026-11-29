@@ -346,6 +346,24 @@ class Markers:
 # --- images ------------------------------------------------------------------
 
 
+def detector_saturation(file) -> float | None:
+    """The count at which the detector's pixels are overloaded, where the
+    file says: NXmx's saturation_value, or DECTRIS's count cutoff; None
+    where it says neither, or nothing positive."""
+    for where in (
+        "/entry/instrument/detector/saturation_value",
+        "/entry/instrument/detector/detectorSpecific/countrate_correction_count_cutoff",
+    ):
+        if where in file:
+            try:
+                value = float(np.asarray(file[where][()]).ravel()[0])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if value > 0:
+                return value
+    return None
+
+
 class Images:
     """An NXmx series' frames, read as they are asked for: /entry/data, one
     dataset or several (data_000001, ...), the detector's pixel mask applied
@@ -384,6 +402,13 @@ class Images:
             if first.dtype.kind in "ui"
             else math.inf
         )
+        # And the detector's own: frames written 32-bit from a detector read
+        # out 16-bit keep its 65535 overload marker below the type's limit,
+        # and enough of them put the grey scale's top there (Graeme, 0.01
+        # degree images, 29 November: the viewer stuck at 65535).
+        saturation = detector_saturation(self.file)
+        if saturation is not None:
+            self.limit = min(self.limit, saturation)
         self.bad = np.zeros(self.frame_shape, bool)
         for where in (
             "/entry/instrument/detector/pixel_mask",

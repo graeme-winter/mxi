@@ -148,7 +148,12 @@ small circle; each layer can be hidden.
 - **Close** (Cmd-W, Ctrl-W): the viewer, asking first where regions are not
   saved; under `mxi-view`, the program.
 - **Contrast**: set from the image, its darkest counts on the slider; three
-  colour maps.
+  colour maps. **Max** holds the darkest counts at a number typed there,
+  through new images and sums, the slider ranging about it; empty, fitted to
+  each image again (`mxi-view --max N` to start so). Pixels at or above the
+  detector's saturation value, or its count cutoff, are overloaded and drawn
+  as nothing, as are those at the data type's limit -- 32-bit frames from a
+  detector read out 16-bit keep its 65535 marker below the type's.
 - **Under the cursor**: the pixel, its counts and its resolution.
 
 ### Untrusted regions

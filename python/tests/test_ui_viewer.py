@@ -855,3 +855,30 @@ def test_hot_pixels_are_drawn_and_seen_however_far_out(strong):
             assert x1 - x0 >= 7 and y1 - y0 >= 7
     finally:
         root.destroy()
+
+
+def test_a_maximum_holds_the_darkest_level_and_empty_fits_again(strong):
+    # Graeme: a manual max in mxi-view, the automatic one stuck on 65535.
+    import mxi_tools
+    from mxi_ui.viewer import Viewer
+
+    root = tkinter.Tk()
+    root.withdraw()
+    v = Viewer(root, str(strong / "strong.rflx"), maximum=7)
+    try:
+        v.top.geometry("800x700")
+        settle(root, 20)
+        assert v.ceiling.get() == 7
+        assert v.max_text.get() == "7"
+        v.step(1)
+        settle(root)
+        assert v.ceiling.get() == 7, "held through a new image"
+        v.max_text.set("")
+        v._typed_maximum()
+        settle(root)
+        assert v.ceiling.get() == mxi_tools.display_top(v.frame)
+        v.max_text.set("12.5")
+        v._typed_maximum()
+        assert v.ceiling.get() == 12.5 and v.maximum == 12.5
+    finally:
+        root.destroy()

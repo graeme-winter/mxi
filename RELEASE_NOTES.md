@@ -7,6 +7,11 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 ## Unreleased -- since 1.3.4
 
 **New**
+- mxi-view --max N, and a Max box beside the contrast slider: the darkest grey
+  held at a number of counts through new images and sums. The viewer treats
+  pixels at the detector's saturation value or count cutoff as overloaded, not
+  only those at the data type's limit: 32-bit frames from a detector read out
+  16-bit had put the automatic contrast at 65535.
 - mxi profile --extents: the rotation profile modelled from the indexed spots
   alone (found with --subtract-background), their extents censored at spot
   finding's b + 3 sqrt(b) -- a two-part core and a heavy tail, which may sit

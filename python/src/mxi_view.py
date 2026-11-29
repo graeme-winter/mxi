@@ -50,6 +50,13 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--sweep", type=int, default=0, help="the sweep shown first (0)"
     )
+    parser.add_argument(
+        "--max",
+        type=float,
+        default=None,
+        help="the counts drawn darkest, held for every image (fitted to each "
+        "image when not given)",
+    )
     parser.add_argument("--version", action="version", version=f"mxi-view {VERSION}")
     args = parser.parse_args(argv)
     if not os.path.exists(args.experiments):
@@ -78,6 +85,7 @@ def main(argv=None) -> int:
             where=os.getcwd(),
             summing=args.sum,
             sweep=args.sweep,
+            maximum=args.max,
         )
     except Exception as e:  # noqa: BLE001 -- said, whatever it is
         print(f"mxi-view: {e}", file=sys.stderr)
