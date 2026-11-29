@@ -390,4 +390,114 @@ double beam_divergence(const Experiment &e, const std::vector<Shoebox> &boxes,
   return Scan::degrees(std::sqrt(total / static_cast<double>(used)));
 }
 
+namespace {
+
+// Golden section of f over [low, high]; no derivative, no overshoot.
+template <typename F> double golden_minimum(F f, double low, double high) {
+  const double phi = 0.5 * (std::sqrt(5.0) - 1.0);
+  double b = high - phi * (high - low), c = low + phi * (high - low);
+  double fb = f(b), fc = f(c);
+  for (std::int32_t i = 0; i < 100 && (high - low) > 1e-12; ++i) {
+    if (fb < fc) {
+      high = c;
+      c = b;
+      fc = fb;
+      b = high - phi * (high - low);
+      fb = f(b);
+    } else {
+      low = b;
+      b = c;
+      fb = fc;
+      c = low + phi * (high - low);
+      fc = f(c);
+    }
+  }
+  return 0.5 * (low + high);
+}
+
+// One sample's negative log-likelihood, its width in phi
+// sqrt((sigma_c / |zeta|)^2 + w0^2), as the sigma recorded_fraction takes:
+// |zeta| times that width.
+double sample_nll(const RangeSample &s, double sigma_c, double w0,
+                  double oscillation, bool weighted) {
+  const double z = std::fabs(s.zeta);
+  const double sigma = std::sqrt(sigma_c * sigma_c + z * z * w0 * w0);
+  const double r = recorded_fraction(s.delta, s.zeta, sigma, oscillation);
+  return -(weighted ? s.counts : 1.0) * std::log(std::fmax(r, 1e-300));
+}
+
+} // namespace
+
+JointWidthFit fit_joint_width(const std::vector<RangeSample> &samples,
+                              const std::vector<std::size_t> &bin,
+                              std::size_t bins, double oscillation,
+                              bool weighted) {
+  JointWidthFit out;
+  std::vector<std::vector<std::size_t>> members(bins);
+  for (std::size_t k = 0; k < samples.size(); ++k)
+    if (bin[k] < bins)
+      members[bin[k]].push_back(k);
+  out.sigma_c.assign(bins, 0.0);
+  for (std::size_t b = 0; b < bins; ++b) {
+    std::vector<RangeSample> part;
+    for (std::size_t k : members[b])
+      part.push_back(samples[k]);
+    out.sigma_c[b] = reflecting_range(part, oscillation, 0.0, weighted);
+  }
+  const auto total = [&](const std::vector<double> &sc, double w0) {
+    std::vector<double> partial(kParallelBlocks);
+    for_each_block(kParallelBlocks, [&](std::size_t block) {
+      double sum = 0.0;
+      const std::size_t a = block_begin(samples.size(), kParallelBlocks, block);
+      const std::size_t e =
+          block_begin(samples.size(), kParallelBlocks, block + 1);
+      for (std::size_t k = a; k < e; ++k)
+        if (bin[k] < bins)
+          sum += sample_nll(samples[k], sc[bin[k]], w0, oscillation, weighted);
+      partial[block] = sum;
+    });
+    double sum = 0.0;
+    for (const double p : partial)
+      sum += p;
+    return sum;
+  };
+  out.nll_without = total(out.sigma_c, 0.0);
+  const double ceiling = Scan::radians(2.0);
+  double previous = out.nll_without;
+  for (out.rounds = 1; out.rounds <= 30; ++out.rounds) {
+    out.w0 = golden_minimum([&](double w) { return total(out.sigma_c, w); },
+                            0.0, ceiling);
+    for (std::size_t b = 0; b < bins; ++b) {
+      out.sigma_c[b] = golden_minimum(
+          [&](double sc) {
+            double sum = 0.0;
+            for (std::size_t k : members[b])
+              sum += sample_nll(samples[k], sc, out.w0, oscillation, weighted);
+            return sum;
+          },
+          Scan::radians(0.0005), ceiling);
+    }
+    const double now = total(out.sigma_c, out.w0);
+    out.nll_with = now;
+    if (std::fabs(previous - now) <= 1e-9 * std::fabs(now))
+      break;
+    previous = now;
+  }
+  return out;
+}
+
+double fit_width_factor(const std::vector<RangeSample> &samples,
+                        const std::vector<double> &sigma_c, double w0,
+                        double oscillation, bool weighted) {
+  return golden_minimum(
+      [&](double f) {
+        double sum = 0.0;
+        for (std::size_t k = 0; k < samples.size(); ++k)
+          sum +=
+              sample_nll(samples[k], f * sigma_c[k], w0, oscillation, weighted);
+        return sum;
+      },
+      0.1, 5.0);
+}
+
 } // namespace mxi

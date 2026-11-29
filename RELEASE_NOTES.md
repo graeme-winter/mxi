@@ -8,9 +8,11 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 
 **New**
 - mxi profile --bins N: sigma_M fitted by resolution and by 1/|zeta|, at equal
-  spot strength too, and Nave's block-size model sigma_M(d)^2 = omega^2 + (d /
-  s)^2 -- on insulin the rocking width more than doubles from high resolution
-  to low (docs/integration.md).
+  spot strength too; the width in rotation angle as two parts, the crystal's
+  sigma_c(d) / |zeta| and w0 fixed in rotation angle, fitted together; and
+  Nave's block-size model sigma_c(d)^2 = omega^2 + (d / s)^2 -- on insulin the
+  crystal's width rises 3.7 times from high resolution to low, and w0 is 0.07
+  degrees (docs/integration.md).
 - mxeq capture: integration's boxes against the indexed strong spots -- spots
   beginning before or ending after their box, and each spot's centroid less
   its prediction, by crossing time, resolution and strength

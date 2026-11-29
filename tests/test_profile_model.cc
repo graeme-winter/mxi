@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <random>
 #include <vector>
 
 #include "../src/parallel.hh"
@@ -656,3 +657,78 @@ TEST(a_grid_normalises_to_one) {
 }
 
 } // namespace mxi
+
+namespace {
+
+// Spots whose width in rotation angle is sqrt((sigma_c / |zeta|)^2 + w0^2),
+// one sample per image holding a count, as range_samples makes them.
+std::vector<mxi::RangeSample> planted_widths(const std::vector<double> &sigma_c,
+                                             double w0, double oscillation,
+                                             std::vector<std::size_t> *bin) {
+  std::mt19937 rng(11);
+  std::uniform_real_distribution<double> u(0.0, 1.0);
+  std::vector<mxi::RangeSample> samples;
+  for (int spot = 0; spot < 4000; ++spot) {
+    const std::size_t b = static_cast<std::size_t>(spot) % sigma_c.size();
+    const double zeta = 0.15 + 0.85 * u(rng);
+    const double width = std::sqrt(std::pow(sigma_c[b] / zeta, 2.0) + w0 * w0);
+    const double phi0 = u(rng) * oscillation;
+    for (int k = -80; k <= 80; ++k) {
+      const double delta = phi0 - (k + 0.5) * oscillation;
+      const double fraction =
+          0.5 *
+          (std::erf((delta + 0.5 * oscillation) / (std::sqrt(2.0) * width)) -
+           std::erf((delta - 0.5 * oscillation) / (std::sqrt(2.0) * width)));
+      const double counts = 5000.0 * fraction;
+      if (counts >= 1.0) {
+        samples.push_back({delta, zeta, counts});
+        bin->push_back(b);
+      }
+    }
+  }
+  return samples;
+}
+
+} // namespace
+
+TEST(a_width_fixed_in_rotation_angle_is_told_apart_from_the_crystals) {
+  // Graeme, 29 November: sigma_M fitted alone falls with 1/|zeta| on every
+  // crystal -- part of the width does not scale as Kabsch's model says.
+  const double osc = mxi::Scan::radians(0.1);
+  const std::vector<double> sigma_c = {mxi::Scan::radians(0.10),
+                                       mxi::Scan::radians(0.05)};
+  const double w0 = mxi::Scan::radians(0.05);
+  std::vector<std::size_t> bin;
+  const std::vector<mxi::RangeSample> samples =
+      planted_widths(sigma_c, w0, osc, &bin);
+  const mxi::JointWidthFit fit =
+      mxi::fit_joint_width(samples, bin, 2, osc, true);
+  check::close(fit.w0, w0, 0.15 * w0, "w0, fixed in rotation angle");
+  check::close(fit.sigma_c[0], sigma_c[0], 0.1 * sigma_c[0],
+               "the wider crystal bin");
+  check::close(fit.sigma_c[1], sigma_c[1], 0.1 * sigma_c[1], "the narrower");
+  check::is_true(fit.nll_with < fit.nll_without, "w0 improves the likelihood");
+  // The factor on the crystal's widths in fast crossings and near the axis:
+  // near one at both with w0. Without it, the fast crossings need a wider
+  // crystal -- sqrt(1 + (zeta w0 / sigma_c)^2), up to sqrt(2) here -- and
+  // near the axis, where the crystal's term dominates, hardly any: sigma_M
+  // fitted alone falls with 1/|zeta|, as seen on every crystal.
+  const auto subset = [&](double lo, double hi, bool fitted) {
+    std::vector<mxi::RangeSample> part;
+    std::vector<double> widths;
+    for (std::size_t k = 0; k < samples.size(); ++k) {
+      const double z = std::fabs(samples[k].zeta);
+      if (z >= lo && z < hi) {
+        part.push_back(samples[k]);
+        widths.push_back(fitted ? fit.sigma_c[bin[k]] : sigma_c[bin[k]]);
+      }
+    }
+    return mxi::fit_width_factor(part, widths, fitted ? fit.w0 : 0.0, osc,
+                                 true);
+  };
+  check::close(subset(0.8, 1.01, true), 1.0, 0.1, "fast crossings, with w0");
+  check::close(subset(0.15, 0.3, true), 1.0, 0.1, "near the axis, with w0");
+  const double fast = subset(0.8, 1.01, false), near = subset(0.15, 0.3, false);
+  check::is_true(fast > 1.2 && near < 1.1 && fast > near + 0.15,
+                 "without w0 the factor falls with 1/|zeta|");
+}

@@ -931,3 +931,27 @@ and two to three times too wide for high-resolution ones, whose background then
 adds noise to the weakest reflections. By 1/|zeta|, sigma_M falls from 0.100 to
 0.061 degrees: near the axis spots are narrower than sigma_M / |zeta| -- perhaps
 partly resolution in disguise.
+
+Graeme's three crystals (29 November) agreed: at equal strength the width rises
+towards low resolution in every one, 1.3 to 2.3 times; Nave's form fails in all
+three the same way, its curvature the wrong way round -- the data fall steeply
+at high resolution and flatten at low; and sigma_M falls with 1/|zeta|, 1.6 to
+2.6 times from the fastest crossings to the slowest, where Kabsch's model, a
+spot's width in rotation angle sigma_M / |zeta|, has it the same. A part of the
+width that does not scale with 1/|zeta| would do that.
+
+So the joint fit, also in --bins: the width in rotation angle (sigma_c(d) /
+|zeta|)^2 + w0^2, the crystal's part free in each resolution bin and w0 fixed in
+rotation angle, by the same likelihood (fit_joint_width, profile_model.hh),
+coordinate descent with golden section; and the factor on the crystal's widths
+by 1/|zeta| (fit_width_factor), with w0 zero and as fitted -- one in every bin
+where the model holds. Tested with widths planted in two bins and a w0
+(tests/test_profile_model.cc): all three recovered within 10 to 15 per cent, the
+factor one at both ends with w0 and falling with 1/|zeta| without it.
+
+Insulin: w0 0.071 degrees, about 0.7 of an image, the likelihood far better; the
+factor by 1/|zeta| 1.185 to 0.760 with w0 zero, 1.103 to 0.952 with it -- most
+of the trend, not all. The crystal's part, sigma_c, 0.020 degrees at 2.27 A to
+0.074 at 6.8 A, 3.7 times where sigma_M alone gave 2.3; still falling faster
+than Nave's d / s at high resolution, perhaps the threshold still, this fit not
+being at equal strength.

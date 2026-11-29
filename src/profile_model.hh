@@ -124,6 +124,34 @@ double reflecting_range(const std::vector<RangeSample> &samples,
                         double oscillation, double min_zeta = 0.05,
                         bool weighted = false);
 
+//: The width of a spot in rotation angle as two parts (Graeme, 29 November):
+//: the crystal's, sigma_c / |zeta| as Kabsch has it, with sigma_c free in each
+//: of `bins` resolution bins -- Nave's mosaic blocks make it grow at low
+//: resolution -- and w0, fixed in rotation angle whatever zeta, which a
+//: single sigma_M cannot hold: phi width^2 = (sigma_c(d) / |zeta|)^2 + w0^2.
+//: Fitted by the same likelihood as reflecting_range, by coordinate descent,
+//: golden section in each parameter in turn, from the bins' own sigma_M and
+//: w0 zero. Radians; nll_* the negative log-likelihoods with w0 zero and as
+//: fitted.
+struct JointWidthFit {
+  std::vector<double> sigma_c;
+  double w0 = 0.0;
+  double nll_without = 0.0, nll_with = 0.0;
+  std::int32_t rounds = 0;
+};
+JointWidthFit fit_joint_width(const std::vector<RangeSample> &samples,
+                              const std::vector<std::size_t> &bin,
+                              std::size_t bins, double oscillation,
+                              bool weighted);
+
+//: One factor f on every sample's crystal width, the rest held: phi width^2 =
+//: (f sigma_c / |zeta|)^2 + w0^2. Near one in every bin of 1/|zeta| where the
+//: model holds; falling with 1/|zeta| where part of the width does not scale
+//: as Kabsch's model says.
+double fit_width_factor(const std::vector<RangeSample> &samples,
+                        const std::vector<double> &sigma_c, double w0,
+                        double oscillation, bool weighted);
+
 // --------------------------------------------------------------------------
 // The per-reflection frame, and what fraction of a spot it captures
 // --------------------------------------------------------------------------

@@ -172,6 +172,64 @@ void print_binned_sigma_m(const std::vector<RangeSample> &samples,
 
   table(t, "crossing time, 1/|zeta|, fast to slow", "1/|zeta|", false, nullptr,
         nullptr);
+  // The joint fit (29 November): the width in rotation angle as the
+  // crystal's, sigma_c(d) / |zeta| free in each resolution bin, and w0 fixed
+  // in rotation angle; then the factor on the crystal's widths by 1/|zeta|,
+  // with w0 zero (sigma_M alone, Kabsch's model) and as fitted -- near one in
+  // every bin where the model holds.
+  {
+    std::vector<std::size_t> order(samples.size());
+    for (std::size_t k = 0; k < order.size(); ++k)
+      order[k] = k;
+    std::stable_sort(order.begin(), order.end(),
+                     [&](std::size_t a, std::size_t b) { return d[a] > d[b]; });
+    std::vector<std::size_t> bin(samples.size());
+    for (std::size_t r = 0; r < order.size(); ++r)
+      bin[order[r]] = r * bins / order.size();
+    const JointWidthFit fit =
+        fit_joint_width(samples, bin, bins, oscillation, true);
+    mxi::print("\nThe width in rotation angle as two parts, counts-weighted: "
+               "(sigma_c(d) / |zeta|)^2 + w0^2\n");
+    mxi::print("  w0 %.4f degrees, fixed in rotation angle; the likelihood "
+               "better by %.4g (%d rounds)\n",
+               fit.w0 * deg, fit.nll_without - fit.nll_with, fit.rounds);
+    mxi::print("  %18s %12s %12s\n", "d (A)", "sigma_M alone", "sigma_c");
+    for (std::size_t b = 0; b < bins; ++b)
+      mxi::print("  %18.2f %12.4f %12.4f\n", mid_d[b], sigma_d[b],
+                 fit.sigma_c[b] * deg);
+    std::vector<double> plain(samples.size()), joint(samples.size());
+    for (std::size_t k = 0; k < samples.size(); ++k) {
+      plain[k] = sigma_d[bin[k]] / deg;
+      joint[k] = fit.sigma_c[bin[k]];
+    }
+    std::vector<std::size_t> by_t(samples.size());
+    for (std::size_t k = 0; k < by_t.size(); ++k)
+      by_t[k] = k;
+    std::stable_sort(by_t.begin(), by_t.end(),
+                     [&](std::size_t a, std::size_t b) { return t[a] < t[b]; });
+    mxi::print(
+        "\n  the factor on the crystal's widths by 1/|zeta| -- one where "
+        "the model holds\n");
+    mxi::print("  %18s %12s %12s\n", "1/|zeta|", "w0 zero", "w0 fitted");
+    for (std::size_t b = 0; b < bins; ++b) {
+      const std::size_t lo = by_t.size() * b / bins,
+                        hi = by_t.size() * (b + 1) / bins;
+      std::vector<RangeSample> part;
+      std::vector<double> wp, wj;
+      for (std::size_t r = lo; r < hi; ++r) {
+        part.push_back(samples[by_t[r]]);
+        wp.push_back(plain[by_t[r]]);
+        wj.push_back(joint[by_t[r]]);
+      }
+      mxi::print("  %8.2f - %7.2f %12.3f %12.3f\n", t[by_t[lo]],
+                 t[by_t[hi - 1]],
+                 fit_width_factor(part, wp, 0.0, oscillation, true),
+                 fit_width_factor(part, wj, fit.w0, oscillation, true));
+    }
+    // Nave's model over the crystal's part alone.
+    for (std::size_t b = 0; b < bins; ++b)
+      sigma_d[b] = fit.sigma_c[b] * deg;
+  }
   // sigma^2 = omega^2 + (d / s)^2: least squares in sigma^2 (radians)
   // against d^2 over the bins, each bin counting once.
   double sx = 0, sy = 0, sxx = 0, sxy = 0;
@@ -186,8 +244,8 @@ void print_binned_sigma_m(const std::vector<RangeSample> &samples,
   }
   const double slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
   const double intercept = (sy - slope * sx) / n;
-  mxi::print("\nNave's model over the resolution bins, sigma_M(d)^2 = "
-             "omega^2 + (d / s)^2 (counts-weighted):\n");
+  mxi::print("\nNave's model over the crystal's part, sigma_c(d)^2 = "
+             "omega^2 + (d / s)^2:\n");
   if (slope > 0.0 && intercept > 0.0) {
     const double s = 1.0 / std::sqrt(slope);
     mxi::print("  omega %.4f degrees (the blocks' angular spread), s %.0f A "
