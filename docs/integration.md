@@ -1065,3 +1065,45 @@ for slow crossings (2.0 to 2.3 against 1.4 to 1.5). That accounts for capture
 better than wider low-resolution widths did: a tail shows above threshold only
 on a strong spot, and the strong spots are at low resolution. One crystal,
 thirty images; Graeme's crystals to say how general.
+
+## The rotation profile from the indexed spots: mxi profile --extents (29 November)
+
+Graeme: the strong spot list alone has shown the model inadequate, so model what
+it shows -- that a spot's extent stops at the threshold is a modelling problem,
+and predicting each indexed spot's full extent would already be doing better.
+Verified first: with mxi find --subtract-background every signal pixel carries
+its local background b (shoebox_background), and the spot finder keeps a pixel
+exactly when it is at least b + 3 sqrt(b) within the dispersion stage's region
+-- on insulin none of 507,309 signal pixels below it, the faintest 1 per cent at
+3.08; the rest of a spot's box is written as zero, known only to be below. So a
+spot is a censored observation.
+
+The model (spot_extent.hh): a Gaussian core in rotation angle, width
+sqrt((sigma_c / |zeta|)^2 + w0^2) with sigma_c^2 = eta^2 + (k tan theta)^2, and
+a tail, a share f of the spot r times as wide, its centre shift core widths off
+the core's. For each spot the brightest pixel on each image of its extent, and
+its b; the spot's amplitude in closed form, its peaks' excess over the model's
+share within the extent; the likelihood Poisson for those peaks and, for the
+image either side, the Poisson probability that the brightest pixel stayed below
+b + 3 sqrt(b). The parameters fitted over the spots by coordinate descent; spots
+at the ends of the scan, cut by the scan not the threshold, left out. The test
+is each spot's extent predicted -- where the model's brightest pixel reaches the
+threshold -- against its own, for four models: one Gaussian (today's), the
+two-part core, with a symmetric tail, with the tail off centre. Tested with
+spots planted from known models, Poisson peaks and extents found as spot finding
+finds them: the parameters recovered, an early tail found early, and the extents
+predicted better than by one Gaussian and about as well as by the truth.
+
+Insulin (12,334 spots): one Gaussian, eta 0.087 degrees; the two-part core w0
+0.099, eta 0.049; with a symmetric tail 29 per cent of the spot three times as
+wide; with the tail off centre 27 per cent, 2.75 times as wide, 1.2 core widths
+early -- the likelihood better than one Gaussian's by 1.6, 4.9 and 5.6 times ten
+to the fifth. Spots beginning before their predicted extent and ending after it,
+per cent: 15.8 and 0.6 with one Gaussian, 0.7 and 0.6 with the tail off centre;
+of the strongest quarter 49.9 and 1.6, then 2.2 and 1.2; below 3.6 A 45.0 and
+1.7, then 1.8 and 1.0. The two ends' mean miss 3.28 images, then 2.80, what
+remains mostly a prediction a little wider than observed -- the safe side for a
+box -- largest near the axis and for the weakest spots, whose ends counting at
+the threshold decides. The early tail is what capture saw on insulin (twelve
+early overruns to one late); case 3's overruns were symmetric, which the shift
+allows.

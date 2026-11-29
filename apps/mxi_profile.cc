@@ -15,6 +15,7 @@
 
 #include "../src/expt.hh"
 #include "../src/refl.hh"
+#include "../src/spot_extent.hh"
 #include "args.hh"
 #include "log_mirror.hh"
 #include "output.hh"
@@ -50,6 +51,14 @@ void usage(const char *program) {
       "                    two-part width, its factor by 1/|zeta|, and the "
       "tails\n"
       "  --min-i-over-sigma X  with --measured, reflections above X (10)\n"
+      "  --extents         the rotation profile modelled from the indexed "
+      "spots,\n"
+      "                    their extents censored at b + 3 sqrt(b) (found "
+      "with\n"
+      "                    mxi find --subtract-background); each spot's "
+      "extent\n"
+      "                    predicted, against today's single Gaussian\n"
+      "  --max-spots N     with --extents, a sample of N spots (20000; 0 all)\n"
       "  --compare --compare-sigma-b B --compare-sigma-m M\n"
       "                    also report the captured fraction for another "
       "pair,\n"
@@ -449,15 +458,238 @@ int run_measured(const ExperimentList &experiments, const Table &reflections,
   return 0;
 }
 
+// mxi profile --extents (Graeme, 29 November): the rotation profile modelled
+// from the indexed spots alone, their extents censored by spot finding's
+// threshold (spot_extent.hh); and its test, each spot's full extent
+// predicted, against today's single Gaussian.
+int run_extents(const ExperimentList &experiments, const Table &reflections,
+                const std::vector<Shoebox> &boxes, double min_zeta,
+                std::size_t max_spots) {
+  const Experiment &e = experiments[0];
+  for (const char *need : {"s1", "xyzcal.mm", "miller_index"}) {
+    if (!reflections.has(need)) {
+      mxi::eprint("mxi profile --extents: the table has no %s column: an "
+                  "indexed or refined table of strong spots is what it "
+                  "models\n",
+                  need);
+      return 1;
+    }
+  }
+  const Column &s1c = reflections.at("s1");
+  const Column &cal = reflections.at("xyzcal.mm");
+  const Column &hkl = reflections.at("miller_index");
+  const double osc = e.scan.osc_width;
+  const double first = e.scan.z_first(), last = e.scan.z_last();
+  const Vec3 s0 = e.beam.s0();
+  std::vector<SpotRotation> spots;
+  std::size_t unindexed = 0, axis = 0, ends = 0, empty = 0, with_background = 0;
+  for (std::size_t i = 0; i < reflections.nrows && i < boxes.size(); ++i) {
+    if (hkl.ints.empty() ? false
+                         : (hkl.ints[3 * i] == 0 && hkl.ints[3 * i + 1] == 0 &&
+                            hkl.ints[3 * i + 2] == 0)) {
+      ++unindexed;
+      continue;
+    }
+    const Shoebox &box = boxes[i];
+    if (box.nz() < 1 || box.mask.empty()) {
+      ++empty;
+      continue;
+    }
+    const Vec3 s1{s1c.real(i, 0), s1c.real(i, 1), s1c.real(i, 2)};
+    const double zeta = compute_zeta(e, s1);
+    if (std::fabs(zeta) < min_zeta) {
+      ++axis;
+      continue;
+    }
+    // The scan, not the threshold, ends a spot at either end of it.
+    if (box.bbox[4] <= first || box.bbox[5] >= last) {
+      ++ends;
+      continue;
+    }
+    SpotRotation s;
+    s.zeta = zeta;
+    const double cos2t = s1.normalized().dot(s0.normalized());
+    s.tan_theta =
+        std::tan(0.5 * std::acos(std::fmax(-1.0, std::fmin(1.0, cos2t))));
+    s.d = 1.0 / (s1 - s0).norm();
+    s.z0 = box.bbox[4];
+    s.z1 = box.bbox[5];
+    const double phi_c = Scan::degrees(cal.real(i, 2));
+    for (std::int32_t z = s.z0 - 1; z <= s.z1; ++z) {
+      const double lo =
+          e.scan.osc_start + (static_cast<double>(z) - e.scan.z_offset) * osc;
+      s.lo.push_back(lo - phi_c);
+      s.hi.push_back(lo + osc - phi_c);
+    }
+    double b_sum = 0.0;
+    std::size_t b_n = 0;
+    bool any_background = false;
+    for (std::int32_t z = 0; z < box.nz(); ++z) {
+      double peak = -1.0, peak_b = 0.0;
+      for (std::int32_t y = 0; y < box.ny(); ++y)
+        for (std::int32_t x = 0; x < box.nx(); ++x) {
+          const std::size_t at = box.at(x, y, z);
+          const std::uint8_t want =
+              shoebox_mask::kValid | shoebox_mask::kForeground;
+          if ((box.mask[at] & want) != want)
+            continue;
+          const double v = box.data[at];
+          const double b = box.background.empty() ? 0.0 : box.background[at];
+          b_sum += b;
+          ++b_n;
+          any_background = any_background || b > 0.0;
+          if (v > peak) {
+            peak = v;
+            peak_b = b;
+          }
+        }
+      s.peak.push_back(peak);
+      s.background.push_back(peak_b);
+      if (peak >= 0.0)
+        s.excess += peak - peak_b;
+    }
+    if (!b_n || !(s.excess > 0.0)) {
+      ++empty;
+      continue;
+    }
+    with_background += any_background ? 1 : 0;
+    s.edge_background = b_sum / static_cast<double>(b_n);
+    spots.push_back(s);
+  }
+  if (spots.empty() || with_background < spots.size() / 2) {
+    mxi::eprint("mxi profile --extents: the spots carry no background -- find "
+                "them with mxi find --subtract-background, which keeps each "
+                "signal pixel's b, the threshold being b + 3 sqrt(b)\n");
+    return 1;
+  }
+  // A sample, evenly through the table, when there are many.
+  if (max_spots > 0 && spots.size() > max_spots) {
+    std::vector<SpotRotation> sample;
+    for (std::size_t k = 0; k < max_spots; ++k)
+      sample.push_back(spots[k * spots.size() / max_spots]);
+    spots.swap(sample);
+  }
+  mxi::print("\nThe rotation profile from the indexed spots, their extents "
+             "censored at b + 3 sqrt(b): %zu spots (left out: %zu unindexed, "
+             "%zu near the axis, %zu at an end of the scan, %zu without "
+             "signal)\n",
+             spots.size(), unindexed, axis, ends, empty);
+  RotationProfileModel start;
+  start.eta = 0.1;
+  FreeParameters only_eta;
+  only_eta.w0 = only_eta.k = only_eta.tail = false;
+  FreeParameters core = {};
+  core.tail = false;
+  FreeParameters symmetric = {};
+  symmetric.shift = false;
+  const ExtentFit single = fit_extent_model(spots, start, only_eta);
+  const ExtentFit two = fit_extent_model(spots, single.model, core);
+  const ExtentFit tail = fit_extent_model(spots, two.model, symmetric);
+  const ExtentFit full = fit_extent_model(spots, tail.model, {});
+  const auto describe = [](const char *name, const ExtentFit &f, double base) {
+    mxi::print("  %-26s w0 %.4f  eta %.4f  k %.4f  tail %.3f x %.2f at %+.2f  "
+               "-log L less the single's %.4g\n",
+               name, f.model.w0, f.model.eta, f.model.k, f.model.f, f.model.r,
+               f.model.shift, f.nll - base);
+  };
+  mxi::print(
+      "Fitted (degrees; core sqrt((sigma_c / |zeta|)^2 + w0^2), sigma_c^2 "
+      "= eta^2 + (k tan theta)^2; tail a share r times as wide):\n");
+  describe("one Gaussian, today's", single, single.nll);
+  describe("two-part core", two, single.nll);
+  describe("and a symmetric tail", tail, single.nll);
+  describe("and the tail off centre", full, single.nll);
+
+  // The test: each spot's extent predicted against its own.
+  struct Score {
+    double early = 0, late = 0, abs = 0;
+    std::size_t n = 0;
+  };
+  const ExtentFit *models[4] = {&single, &two, &tail, &full};
+  const auto score = [&](const std::vector<std::size_t> &which,
+                         const RotationProfileModel &m) {
+    Score out;
+    for (std::size_t k : which) {
+      const PredictedExtent p = predict_extent(spots[k], m, osc);
+      out.early += spots[k].z0 < p.z0 ? 1.0 : 0.0;
+      out.late += spots[k].z1 > p.z1 ? 1.0 : 0.0;
+      out.abs += std::abs(p.z0 - spots[k].z0) + std::abs(p.z1 - spots[k].z1);
+      ++out.n;
+    }
+    if (out.n) {
+      out.early *= 100.0 / out.n;
+      out.late *= 100.0 / out.n;
+      out.abs /= out.n;
+    }
+    return out;
+  };
+  const auto table = [&](const char *title, const std::vector<double> &key,
+                         bool descending, const char *fmt) {
+    std::vector<std::size_t> order(spots.size());
+    for (std::size_t k = 0; k < order.size(); ++k)
+      order[k] = k;
+    std::stable_sort(order.begin(), order.end(),
+                     [&](std::size_t a, std::size_t b) {
+                       return descending ? key[a] > key[b] : key[a] < key[b];
+                     });
+    mxi::print("\n  %s\n", title);
+    mxi::print("  %21s %7s   %-19s %-19s %-19s %-19s\n", "", "spots",
+               "one Gaussian", "two-part core", "symmetric tail",
+               "tail off centre");
+    const std::size_t bins = 4;
+    for (std::size_t b = 0; b < bins; ++b) {
+      const std::size_t lo = order.size() * b / bins,
+                        hi = order.size() * (b + 1) / bins;
+      std::vector<std::size_t> which(order.begin() + lo, order.begin() + hi);
+      char label[64];
+      std::snprintf(label, sizeof label, fmt, key[order[lo]],
+                    key[order[hi - 1]]);
+      mxi::print("  %21s %7zu", label, which.size());
+      for (const ExtentFit *m : models) {
+        const Score s = score(which, m->model);
+        mxi::print("  %5.1f %5.1f %5.2f  ", s.early, s.late, s.abs);
+      }
+      mxi::print("\n");
+    }
+  };
+  std::vector<double> t(spots.size()), dd(spots.size()), strength(spots.size());
+  std::vector<std::size_t> all(spots.size());
+  for (std::size_t k = 0; k < spots.size(); ++k) {
+    t[k] = 1.0 / std::fabs(spots[k].zeta);
+    dd[k] = spots[k].d;
+    strength[k] = spots[k].excess;
+    all[k] = k;
+  }
+  mxi::print("\nEach spot's extent predicted -- the images where the model's "
+             "brightest pixel reaches b + 3 sqrt(b) -- against the observed: "
+             "%%early, %%late the spots beginning before the prediction and "
+             "ending after it; |dz| the mean images by which the two ends "
+             "miss, together.\n");
+  mxi::print("  %21s %7s", "all", "");
+  for (const ExtentFit *m : models) {
+    const Score s = score(all, m->model);
+    mxi::print("  %5.1f %5.1f %5.2f  ", s.early, s.late, s.abs);
+  }
+  mxi::print("\n  %21s %7s   %-19s %-19s %-19s %-19s\n", "", "",
+             "%early %late |dz|", "%early %late |dz|", "%early %late |dz|",
+             "%early %late |dz|");
+  table("by crossing time, fast to slow", t, false, "1/|z| %5.2f - %5.2f");
+  table("by resolution, low to high", dd, true, "d %6.2f - %5.2f A");
+  table("by strength, weak to strong (the peaks' excess)", strength, false,
+        "%8.3g - %8.3g");
+  return 0;
+}
+
 int run_profile(int argc, char **argv) {
   const std::set<std::string> known = {
-      "--timing",          "--all",     "--n-sigma",
-      "--min-zeta",        "--compare", "--compare-sigma-b",
-      "--compare-sigma-m", "--bins",    "--measured",
-      "--min-i-over-sigma"};
+      "--timing",           "--all",     "--n-sigma",
+      "--min-zeta",         "--compare", "--compare-sigma-b",
+      "--compare-sigma-m",  "--bins",    "--measured",
+      "--min-i-over-sigma", "--extents", "--max-spots"};
   const std::set<std::string> takes_value = {
       "--n-sigma",         "--min-zeta", "--compare-sigma-b",
-      "--compare-sigma-m", "--bins",     "--min-i-over-sigma"};
+      "--compare-sigma-m", "--bins",     "--min-i-over-sigma",
+      "--max-spots"};
   Arguments args = parse_arguments(argc, argv, known, takes_value);
   // One .rflx stands for the experiment list and the reflections
   // (docs/rflx.md).
@@ -497,6 +729,10 @@ int run_profile(int argc, char **argv) {
                   args.positional[1].c_str());
       return 1;
     }
+    if (args.has("--extents"))
+      return run_extents(
+          experiments, reflections, boxes, args.number("--min-zeta", 0.05),
+          static_cast<std::size_t>(args.number("--max-spots", 20000)));
     if (args.has("--measured"))
       return run_measured(experiments, reflections, boxes,
                           args.number("--min-i-over-sigma", 10.0),

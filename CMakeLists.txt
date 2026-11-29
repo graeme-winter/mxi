@@ -192,6 +192,7 @@ add_library(mxi
   src/derivatives.cc
   src/shoebox.cc
   src/profile_model.cc
+  src/spot_extent.cc
   src/profile_grid.cc
   src/mask.cc
   src/forward.cc
@@ -577,6 +578,7 @@ add_executable(mxi_tests
   tests/test_scale.cc
   tests/test_mask.cc
   tests/test_profile_model.cc
+  tests/test_spot_extent.cc
 )
 target_link_libraries(mxi_tests PRIVATE mxi mxi_dext mxi_signal_order mxi_spots
                       mxi_reference)

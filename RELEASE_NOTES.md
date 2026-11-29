@@ -7,6 +7,12 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 ## Unreleased -- since 1.3.4
 
 **New**
+- mxi profile --extents: the rotation profile modelled from the indexed spots
+  alone (found with --subtract-background), their extents censored at spot
+  finding's b + 3 sqrt(b) -- a two-part core and a heavy tail, which may sit
+  off centre -- and each spot's full extent predicted against today's single
+  Gaussian. On insulin spots outside their predicted extent fall from 16 per
+  cent to under 1 at either end (docs/integration.md).
 - mxi profile --measured: widths in rotation angle measured from an integrated
   table's shoeboxes, every image of each box, each box's cut allowed for --
   the two-part width, its factor by 1/|zeta| and the profiles' tails. On

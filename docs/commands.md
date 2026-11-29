@@ -793,6 +793,11 @@ Estimate the Gaussian profile model from the strong spots' shoeboxes.
                     image of each box, each box's cut allowed for; the
                     two-part width, its factor by 1/|zeta|, and the tails
   --min-i-over-sigma X  with --measured, reflections above X (10)
+  --extents         the rotation profile modelled from the indexed spots,
+                    their extents censored at b + 3 sqrt(b) (found with
+                    mxi find --subtract-background); each spot's extent
+                    predicted, against today's single Gaussian
+  --max-spots N     with --extents, a sample of N spots (20000; 0 all)
   --compare --compare-sigma-b B --compare-sigma-m M
                     also report the captured fraction for another pair,
                     to see which of them the data prefers
