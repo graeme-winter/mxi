@@ -955,3 +955,20 @@ of the trend, not all. The crystal's part, sigma_c, 0.020 degrees at 2.27 A to
 0.074 at 6.8 A, 3.7 times where sigma_M alone gave 2.3; still falling faster
 than Nave's d / s at high resolution, perhaps the threshold still, this fit not
 being at equal strength.
+
+Graeme's runs 1 and 3 (29 November) by the joint fit: w0 0.089 and 0.117
+degrees; the factor by 1/|zeta| with w0 flat to within 6 and 7 per cent but for
+the near-axis bin (0.96, 0.88), against 1.14 to 0.75 and 1.15 to 0.67 without;
+sigma_c rising 2.8 and 8 times from high resolution to low. Collected at about
+50 degrees a second in 0.1 degree images -- 2 ms an image -- w0 is 1.4 to 2.3
+ms, 0.7 to 1.2 images, in all three crystals. Not prediction error: insulin's
+strong spots scatter about their predictions in phi by 0.010 degrees (robust
+sigma), growing with 1/|zeta| as a crystal's errors do, about 2 per cent of w0
+squared. In the geometry every crystal and beam broadening -- angular mosaicity
+about any axis, block size, cell variation, divergence, bandwidth -- scales with
+1/|zeta|, but for angular spread about the spindle axis itself. So w0 is the
+rotation's, the timing's or the image's: timing jitter scales with the rotation
+speed, spindle jitter with neither speed nor image width, an effect tied to the
+image with the image width -- two short collections, one at a fifth of the speed
+and one in half-width images, tell them apart; an encoder captured at every
+frame trigger would see spindle jitter directly.
