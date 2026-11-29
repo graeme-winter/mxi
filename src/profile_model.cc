@@ -392,12 +392,17 @@ double beam_divergence(const Experiment &e, const std::vector<Shoebox> &boxes,
 
 namespace {
 
-// Golden section of f over [low, high]; no derivative, no overshoot.
+// Golden section of f over [low, high]; no derivative, no overshoot. To a
+// millionth of the bracket -- widths to far better than they are known; a
+// fixed 1e-12 radians took a hundred evaluations a search, and the joint
+// fit's hundreds of searches over a million samples minutes (Graeme's run 3,
+// 29 November: a long pause).
 template <typename F> double golden_minimum(F f, double low, double high) {
+  const double tolerance = 1e-6 * (high - low);
   const double phi = 0.5 * (std::sqrt(5.0) - 1.0);
   double b = high - phi * (high - low), c = low + phi * (high - low);
   double fb = f(b), fc = f(c);
-  for (std::int32_t i = 0; i < 100 && (high - low) > 1e-12; ++i) {
+  for (std::int32_t i = 0; i < 100 && (high - low) > tolerance; ++i) {
     if (fb < fc) {
       high = c;
       c = b;
@@ -426,6 +431,24 @@ double sample_nll(const RangeSample &s, double sigma_c, double w0,
   return -(weighted ? s.counts : 1.0) * std::log(std::fmax(r, 1e-300));
 }
 
+// The sum of term(k) over k in [0, n), in the fixed blocks of for_each_block:
+// the same on any number of threads.
+template <typename F> double block_sum(std::size_t n, F term) {
+  std::vector<double> partial(kParallelBlocks);
+  for_each_block(kParallelBlocks, [&](std::size_t block) {
+    double sum = 0.0;
+    const std::size_t a = block_begin(n, kParallelBlocks, block);
+    const std::size_t e = block_begin(n, kParallelBlocks, block + 1);
+    for (std::size_t k = a; k < e; ++k)
+      sum += term(k);
+    partial[block] = sum;
+  });
+  double sum = 0.0;
+  for (const double p : partial)
+    sum += p;
+  return sum;
+}
+
 } // namespace
 
 JointWidthFit fit_joint_width(const std::vector<RangeSample> &samples,
@@ -445,21 +468,11 @@ JointWidthFit fit_joint_width(const std::vector<RangeSample> &samples,
     out.sigma_c[b] = reflecting_range(part, oscillation, 0.0, weighted);
   }
   const auto total = [&](const std::vector<double> &sc, double w0) {
-    std::vector<double> partial(kParallelBlocks);
-    for_each_block(kParallelBlocks, [&](std::size_t block) {
-      double sum = 0.0;
-      const std::size_t a = block_begin(samples.size(), kParallelBlocks, block);
-      const std::size_t e =
-          block_begin(samples.size(), kParallelBlocks, block + 1);
-      for (std::size_t k = a; k < e; ++k)
-        if (bin[k] < bins)
-          sum += sample_nll(samples[k], sc[bin[k]], w0, oscillation, weighted);
-      partial[block] = sum;
+    return block_sum(samples.size(), [&](std::size_t k) {
+      return bin[k] < bins
+                 ? sample_nll(samples[k], sc[bin[k]], w0, oscillation, weighted)
+                 : 0.0;
     });
-    double sum = 0.0;
-    for (const double p : partial)
-      sum += p;
-    return sum;
   };
   out.nll_without = total(out.sigma_c, 0.0);
   const double ceiling = Scan::radians(2.0);
@@ -467,7 +480,9 @@ JointWidthFit fit_joint_width(const std::vector<RangeSample> &samples,
   for (out.rounds = 1; out.rounds <= 30; ++out.rounds) {
     out.w0 = golden_minimum([&](double w) { return total(out.sigma_c, w); },
                             0.0, ceiling);
-    for (std::size_t b = 0; b < bins; ++b) {
+    // Each bin's crystal width is independent of the others given w0: one
+    // bin to a block, the same answer on any number of threads.
+    for_each_block(bins, [&](std::size_t b) {
       out.sigma_c[b] = golden_minimum(
           [&](double sc) {
             double sum = 0.0;
@@ -476,7 +491,7 @@ JointWidthFit fit_joint_width(const std::vector<RangeSample> &samples,
             return sum;
           },
           Scan::radians(0.0005), ceiling);
-    }
+    });
     const double now = total(out.sigma_c, out.w0);
     out.nll_with = now;
     if (std::fabs(previous - now) <= 1e-9 * std::fabs(now))
@@ -491,11 +506,10 @@ double fit_width_factor(const std::vector<RangeSample> &samples,
                         double oscillation, bool weighted) {
   return golden_minimum(
       [&](double f) {
-        double sum = 0.0;
-        for (std::size_t k = 0; k < samples.size(); ++k)
-          sum +=
-              sample_nll(samples[k], f * sigma_c[k], w0, oscillation, weighted);
-        return sum;
+        return block_sum(samples.size(), [&](std::size_t k) {
+          return sample_nll(samples[k], f * sigma_c[k], w0, oscillation,
+                            weighted);
+        });
       },
       0.1, 5.0);
 }
