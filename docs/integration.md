@@ -897,3 +897,37 @@ the report gives the median overrun and sets aside spots deeper than twice their
 box, counting them. The direct test is integrating again with a wider box, mxi
 integrate --n-sigma 4 or 5, and running mxeq capture and mxeq crossing on the
 result.
+
+## The rocking width by resolution: mxi profile --bins (29 November)
+
+Why are the boxes narrow at low resolution? Graeme suspected a real phenomenon,
+and pointed to Nave (1998), Acta Cryst. D54, 848-853: of a crystal's
+imperfections, an angular spread of mosaic blocks, omega, gives a rocking width
+the same at every resolution, but a finite block size s broadens each
+reciprocal-lattice point by about 1/s, a fixed size in reciprocal space, which
+subtends the angle d/s -- a width growing with d, largest at low resolution. A
+single sigma_M, as Kabsch's model and DIALS's have it, cannot follow that.
+
+mxi profile --bins N fits sigma_M by Kabsch's likelihood separately in N bins of
+resolution and of 1/|zeta|, with both the basic and the counts-weighted
+likelihood, and Nave's model sigma_M(d)^2 = omega^2 + (d / s)^2 over the
+resolution bins; and, since the widths come from spot finding's foreground, cut
+at its threshold so that weak spots look narrower, a table of resolution against
+the spot's strength, each cell fitted alone, so that resolution is compared at
+equal strength.
+
+Insulin (ins10_1, 30 degrees; refined.rflx, 11,673 spots): sigma_M
+counts-weighted 0.041 degrees at 2.3 A to 0.095 at 6.8 A. At equal strength the
+rise remains, 1.6 to 1.9 times from high resolution to low in every column --
+the threshold accounts for a further 1.6 times across columns, but not for this.
+In the third quarter of strength the width over d is near constant from 2.1 to
+3.6 A, 0.023 degrees per A: Nave's d/s, with no omega to be seen, s about 2500 A
+(0.25 micrometres); flattening beyond 4 A, real or the measurement's, not yet
+known. Nave's two-parameter fit over all spots, omega 0.055 degrees and s 0.46
+micrometres, fits poorly: the width falls faster than it at high resolution. So
+one sigma_M is wrong at both ends: integration's 0.129 degrees (the basic
+estimator, strength-weighted) makes the boxes narrow for low-resolution spots
+and two to three times too wide for high-resolution ones, whose background then
+adds noise to the weakest reflections. By 1/|zeta|, sigma_M falls from 0.100 to
+0.061 degrees: near the axis spots are narrower than sigma_M / |zeta| -- perhaps
+partly resolution in disguise.

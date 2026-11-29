@@ -6,6 +6,7 @@
 // writes and what this package now preserves. A table whose shoeboxes have been
 // stripped cannot be used: the estimate is made from the pixels.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <set>
@@ -38,6 +39,9 @@ void usage(const char *program) {
       "  --all             use every reflection, not only the strong ones\n"
       "  --n-sigma N       width of the integration region, in sigmas (3)\n"
       "  --min-zeta Z      drop reflections whose zeta is below Z (0.05)\n"
+      "  --bins N          also sigma_M fitted in N bins of resolution and of\n"
+      "                    1/|zeta|, and Nave's block-size model over the "
+      "former\n"
       "  --compare --compare-sigma-b B --compare-sigma-m M\n"
       "                    also report the captured fraction for another "
       "pair,\n"
@@ -48,13 +52,166 @@ void usage(const char *program) {
 
 } // namespace
 
+// sigma_M fitted in bins of resolution and of 1/|zeta| (Graeme, 29 November:
+// why are the boxes narrow at low resolution?). Nave (1998), Acta Cryst. D54,
+// 848: a crystal of mosaic blocks of size s broadens each reciprocal-lattice
+// point by about 1/s, a fixed size in reciprocal space, which subtends the
+// angle d/s -- so the rocking width grows with d, at low resolution, where an
+// angular spread of the blocks gives a width the same at every d. A single
+// sigma_M, fitted mostly to the many high-resolution spots, then
+// under-predicts the low-resolution ones. Fitted here: sigma_M(d)^2 =
+// omega^2 + (d / s)^2 over the resolution bins. And Kabsch's model puts a
+// spot's width in phi at sigma_M / |zeta| with sigma_M one number: the zeta
+// bins test that. Both likelihoods: the basic one counts every image with
+// foreground once, and grows with a spot's brightness; the counts-weighted
+// ("extended") one does not.
+void print_binned_sigma_m(const std::vector<RangeSample> &samples,
+                          const std::vector<double> &d,
+                          const std::vector<double> &t, double oscillation,
+                          std::size_t bins) {
+  if (bins < 2 || samples.size() < bins * 50) {
+    mxi::print("\n--bins: too few samples (%zu) for %zu bins\n", samples.size(),
+               bins);
+    return;
+  }
+  const double deg = 180.0 / 3.14159265358979323846;
+  const auto table = [&](const std::vector<double> &key, const char *title,
+                         const char *unit, bool descending,
+                         std::vector<double> *mid, std::vector<double> *sigma) {
+    std::vector<std::size_t> order(samples.size());
+    for (std::size_t k = 0; k < order.size(); ++k)
+      order[k] = k;
+    std::stable_sort(order.begin(), order.end(),
+                     [&](std::size_t a, std::size_t b) {
+                       return descending ? key[a] > key[b] : key[a] < key[b];
+                     });
+    mxi::print("\nsigma_M by %s (degrees; basic, and counts-weighted)\n",
+               title);
+    mxi::print("  %18s %9s %9s %9s\n", unit, "images", "basic", "weighted");
+    for (std::size_t b = 0; b < bins; ++b) {
+      const std::size_t lo = order.size() * b / bins,
+                        hi = order.size() * (b + 1) / bins;
+      std::vector<RangeSample> part;
+      std::vector<double> keys;
+      for (std::size_t k = lo; k < hi; ++k) {
+        part.push_back(samples[order[k]]);
+        keys.push_back(key[order[k]]);
+      }
+      std::sort(keys.begin(), keys.end());
+      const double basic = reflecting_range(part, oscillation, 0.0, false);
+      const double weighted = reflecting_range(part, oscillation, 0.0, true);
+      mxi::print("  %8.2f - %7.2f %9zu %9.4f %9.4f\n",
+                 descending ? keys.back() : keys.front(),
+                 descending ? keys.front() : keys.back(), part.size(), basic,
+                 weighted);
+      if (mid)
+        mid->push_back(keys[keys.size() / 2]);
+      if (sigma)
+        sigma->push_back(weighted);
+    }
+  };
+  std::vector<double> mid_d, sigma_d;
+  table(d, "resolution, low to high", "d (A)", true, &mid_d, &sigma_d);
+  // The control (29 November): the widths come from spot finding's
+  // foreground, cut at its threshold, so a weak spot looks narrower than it
+  // is -- and weak spots are mostly at high resolution. So: resolution by
+  // the spot's strength (its counts over all its images), each cell fitted
+  // alone. A rise towards low resolution within each column of equal
+  // strength is the crystal's; one only across columns, the threshold's.
+  {
+    std::vector<double> spot_counts(samples.size(), 0.0);
+    // Samples of one spot are contiguous and share d and 1/|zeta|.
+    std::size_t first = 0;
+    for (std::size_t k = 1; k <= samples.size(); ++k) {
+      if (k == samples.size() || d[k] != d[first] || t[k] != t[first]) {
+        double total = 0.0;
+        for (std::size_t j = first; j < k; ++j)
+          total += samples[j].counts;
+        for (std::size_t j = first; j < k; ++j)
+          spot_counts[j] = total;
+        first = k;
+      }
+    }
+    const std::size_t rows = 6, cols = 4;
+    std::vector<double> ds = d, cs = spot_counts;
+    std::sort(ds.begin(), ds.end());
+    std::sort(cs.begin(), cs.end());
+    const auto quantile = [](const std::vector<double> &v, double q) {
+      return v[std::min(v.size() - 1, static_cast<std::size_t>(q * v.size()))];
+    };
+    mxi::print("\nsigma_M (counts-weighted, degrees) by resolution and by the "
+               "spot's strength -- equal strength down each column\n");
+    mxi::print("  %18s", "d (A)  \\  counts");
+    for (std::size_t c = 0; c < cols; ++c)
+      mxi::print("  %9.3g-%-9.3g", quantile(cs, double(c) / cols),
+                 quantile(cs, double(c + 1) / cols));
+    mxi::print("\n");
+    for (std::size_t r = 0; r < rows; ++r) {
+      // Low resolution first: the largest d.
+      const double dhi = quantile(ds, 1.0 - double(r) / rows);
+      const double dlo = quantile(ds, 1.0 - double(r + 1) / rows);
+      mxi::print("  %8.2f - %7.2f", dhi, dlo);
+      for (std::size_t c = 0; c < cols; ++c) {
+        const double clo = quantile(cs, double(c) / cols);
+        const double chi = quantile(cs, double(c + 1) / cols);
+        std::vector<RangeSample> part;
+        for (std::size_t k = 0; k < samples.size(); ++k)
+          if (d[k] <= dhi && d[k] >= dlo && spot_counts[k] >= clo &&
+              (spot_counts[k] < chi || c == cols - 1))
+            part.push_back(samples[k]);
+        if (part.size() < 100)
+          mxi::print("  %19s", "-");
+        else
+          mxi::print("  %8.4f (%7zu)",
+                     reflecting_range(part, oscillation, 0.0, true),
+                     part.size());
+      }
+      mxi::print("\n");
+    }
+  }
+
+  table(t, "crossing time, 1/|zeta|, fast to slow", "1/|zeta|", false, nullptr,
+        nullptr);
+  // sigma^2 = omega^2 + (d / s)^2: least squares in sigma^2 (radians)
+  // against d^2 over the bins, each bin counting once.
+  double sx = 0, sy = 0, sxx = 0, sxy = 0;
+  const double n = static_cast<double>(mid_d.size());
+  for (std::size_t b = 0; b < mid_d.size(); ++b) {
+    const double x = mid_d[b] * mid_d[b];
+    const double y = (sigma_d[b] / deg) * (sigma_d[b] / deg);
+    sx += x;
+    sy += y;
+    sxx += x * x;
+    sxy += x * y;
+  }
+  const double slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+  const double intercept = (sy - slope * sx) / n;
+  mxi::print("\nNave's model over the resolution bins, sigma_M(d)^2 = "
+             "omega^2 + (d / s)^2 (counts-weighted):\n");
+  if (slope > 0.0 && intercept > 0.0) {
+    const double s = 1.0 / std::sqrt(slope);
+    mxi::print("  omega %.4f degrees (the blocks' angular spread), s %.0f A "
+               "(%.2f micrometres, the blocks' size)\n",
+               std::sqrt(intercept) * deg, s, s / 1.0e4);
+    for (std::size_t b = 0; b < mid_d.size(); ++b)
+      mxi::print("    d %7.2f A: measured %.4f, model %.4f\n", mid_d[b],
+                 sigma_d[b],
+                 std::sqrt(intercept + slope * mid_d[b] * mid_d[b]) * deg);
+  } else {
+    mxi::print("  no finite block size: sigma_M does not grow with d here "
+               "(slope %.3g, intercept %.3g)\n",
+               slope, intercept);
+  }
+}
+
 int run_profile(int argc, char **argv) {
-  const std::set<std::string> known = {"--timing",         "--all",
-                                       "--n-sigma",        "--min-zeta",
-                                       "--compare",        "--compare-sigma-b",
-                                       "--compare-sigma-m"};
-  const std::set<std::string> takes_value = {
-      "--n-sigma", "--min-zeta", "--compare-sigma-b", "--compare-sigma-m"};
+  const std::set<std::string> known = {"--timing",          "--all",
+                                       "--n-sigma",         "--min-zeta",
+                                       "--compare",         "--compare-sigma-b",
+                                       "--compare-sigma-m", "--bins"};
+  const std::set<std::string> takes_value = {"--n-sigma", "--min-zeta",
+                                             "--compare-sigma-b",
+                                             "--compare-sigma-m", "--bins"};
   Arguments args = parse_arguments(argc, argv, known, takes_value);
   // One .rflx stands for the experiment list and the reflections
   // (docs/rflx.md).
@@ -142,6 +299,8 @@ int run_profile(int argc, char **argv) {
                model.sigma_d, model.n_used);
     // sigma_M, from one sample per image each spot was seen on.
     std::vector<RangeSample> samples;
+    // Each sample's spot's resolution and 1/|zeta|, for --bins.
+    std::vector<double> sample_d, sample_t;
     if (reflections.has("xyzcal.mm")) {
       const Column &cal = reflections.at("xyzcal.mm");
       for (std::size_t i : chosen) {
@@ -162,15 +321,23 @@ int run_profile(int argc, char **argv) {
 
         const Vec3 beam{s.real(i, 0), s.real(i, 1), s.real(i, 2)};
         const double zeta = compute_zeta(experiments[0], beam);
+        const double d = 1.0 / (beam - experiments[0].beam.s0()).norm();
         for (const RangeSample &sample :
              range_samples(experiments[0], boxes[i], cal.real(i, 2), zeta)) {
           samples.push_back(sample);
+          sample_d.push_back(d);
+          sample_t.push_back(1.0 / std::fabs(zeta));
         }
       }
       model.sigma_m = reflecting_range(
           samples, Scan::radians(experiments[0].scan.osc_width), 0.0);
       mxi::print("sigma_M (reflecting range) %.9f degrees, from %zu images\n",
                  model.sigma_m, samples.size());
+      if (args.has("--bins"))
+        print_binned_sigma_m(
+            samples, sample_d, sample_t,
+            Scan::radians(experiments[0].scan.osc_width),
+            static_cast<std::size_t>(args.number("--bins", 8)));
     } else {
       mxi::print("sigma_M needs xyzcal.mm, which this table does not have\n");
     }
