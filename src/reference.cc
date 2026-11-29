@@ -197,8 +197,8 @@ Planes plane_weights(const Experiment &e, const KabschFrame &frame,
   const double phi_low = Scan::radians(e.scan.osc_start) +
                          (image - static_cast<double>(e.scan.z_offset)) * osc;
   const double phi_high = phi_low + osc;
-  double e3_low = Scan::degrees(frame.zeta * (phi_low - phi_calculated));
-  double e3_high = Scan::degrees(frame.zeta * (phi_high - phi_calculated));
+  double e3_low = Scan::degrees(frame.e3_zeta * (phi_low - phi_calculated));
+  double e3_high = Scan::degrees(frame.e3_zeta * (phi_high - phi_calculated));
   if (e3_low > e3_high)
     std::swap(e3_low, e3_high);
   const double e3_span = e3_high - e3_low;
@@ -297,8 +297,8 @@ Transformed transform_shoebox_direct(const Experiment &e, const Shoebox &box,
     // eps3 runs backwards in phi where zeta is negative, so the ends are
     // sorted rather than assumed ordered: a reflection on the other side of
     // the rotation axis would otherwise contribute nothing at all.
-    double e3_low = Scan::degrees(frame.zeta * (phi_low - phi_calculated));
-    double e3_high = Scan::degrees(frame.zeta * (phi_high - phi_calculated));
+    double e3_low = Scan::degrees(frame.e3_zeta * (phi_low - phi_calculated));
+    double e3_high = Scan::degrees(frame.e3_zeta * (phi_high - phi_calculated));
     if (e3_low > e3_high)
       std::swap(e3_low, e3_high);
     const double e3_span = e3_high - e3_low;
@@ -552,8 +552,8 @@ profile_on_pixels_direct(const Experiment &e, const Shoebox &box,
     const double phi_low = Scan::radians(e.scan.osc_start) +
                            (image - static_cast<double>(e.scan.z_offset)) * osc;
     const double phi_high = phi_low + osc;
-    double e3_low = Scan::degrees(frame.zeta * (phi_low - phi_calculated));
-    double e3_high = Scan::degrees(frame.zeta * (phi_high - phi_calculated));
+    double e3_low = Scan::degrees(frame.e3_zeta * (phi_low - phi_calculated));
+    double e3_high = Scan::degrees(frame.e3_zeta * (phi_high - phi_calculated));
     if (e3_low > e3_high)
       std::swap(e3_low, e3_high);
     const double e3_span = e3_high - e3_low;

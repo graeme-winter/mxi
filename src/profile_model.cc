@@ -219,6 +219,12 @@ KabschFrame kabsch_frame(const Experiment &e, const Vec3 &s1) {
   out.e3 = third / third_length;
   out.s1 = s1;
   out.zeta = e.goniometer.lab_axis().dot(out.e1);
+  out.e3_zeta = out.zeta;
+  if (e.rotation_width.active()) {
+    const double d = 1.0 / (s1 - s0).norm();
+    out.e3_zeta = out.zeta * e.rotation_width.sigma_ref /
+                  e.rotation_width.sigma_eff(d, out.zeta);
+  }
   out.valid = true;
   return out;
 }
@@ -252,7 +258,7 @@ Epsilon epsilon_at_mm(const KabschFrame &frame, const Panel &p, double mm_fast,
   // reported in degrees, as Kabsch writes it.
   out.e1 = Scan::degrees(frame.e1.dot(difference) / length);
   out.e2 = Scan::degrees(frame.e2.dot(difference) / length);
-  out.e3 = Scan::degrees(frame.zeta * (phi_image - phi_calculated));
+  out.e3 = Scan::degrees(frame.e3_zeta * (phi_image - phi_calculated));
   return out;
 }
 
@@ -512,6 +518,37 @@ double fit_width_factor(const std::vector<RangeSample> &samples,
         });
       },
       0.1, 5.0);
+}
+
+bool fit_rotation_width(const std::vector<RangeSample> &samples,
+                        const std::vector<double> &sample_d,
+                        double osc_width_deg, double sigma_ref_deg,
+                        RotationWidth *out, std::size_t bins) {
+  if (bins < 2 || samples.size() != sample_d.size() ||
+      samples.size() < bins * 50 || !(sigma_ref_deg > 0.0))
+    return false;
+  std::vector<std::size_t> order(samples.size());
+  for (std::size_t k = 0; k < order.size(); ++k)
+    order[k] = k;
+  std::stable_sort(
+      order.begin(), order.end(),
+      [&](std::size_t a, std::size_t b) { return sample_d[a] < sample_d[b]; });
+  std::vector<std::size_t> bin(samples.size());
+  for (std::size_t r = 0; r < order.size(); ++r)
+    bin[order[r]] = r * bins / order.size();
+  const JointWidthFit fit =
+      fit_joint_width(samples, bin, bins, Scan::radians(osc_width_deg), true);
+  RotationWidth width;
+  for (std::size_t b = 0; b < bins; ++b) {
+    const std::size_t lo = order.size() * b / bins,
+                      hi = order.size() * (b + 1) / bins;
+    width.d.push_back(sample_d[order[lo + (hi - lo) / 2]]);
+    width.sigma_c.push_back(Scan::degrees(fit.sigma_c[b]));
+  }
+  width.w0 = Scan::degrees(fit.w0);
+  width.sigma_ref = sigma_ref_deg;
+  *out = width;
+  return true;
 }
 
 } // namespace mxi

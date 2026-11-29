@@ -43,6 +43,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -363,6 +364,53 @@ struct ScanSample {
 std::vector<ScanSample> crystal_over_scan(const Crystal &crystal,
                                           const Scan &scan, double step = 1.0);
 
+//: The width of a spot in rotation angle as two parts (Graeme, 29 November;
+//: docs/integration.md, "The rocking width by resolution"): the crystal's,
+//: sigma_c(d) / |zeta| as Kabsch has it but growing at low resolution, and
+//: w0, fixed in rotation angle whatever zeta -- one image's worth on three
+//: crystals. In eps3 units, the width times |zeta|:
+//:
+//:     sigma_eff(d, zeta) = sqrt(sigma_c(d)^2 + (|zeta| w0)^2)
+//:
+//: sigma_c interpolated linearly in d between the fitted points, held at the
+//: ends. Empty, Kabsch's single sigma_M, as before. Integration keeps its
+//: grids and masks in units of sigma_ref, the single sigma_M, and puts each
+//: reflection into them by scaling its eps3 by sigma_ref / sigma_eff
+//: (KabschFrame::e3_zeta). Degrees throughout.
+struct RotationWidth {
+  std::vector<double> d;       //: the points' resolutions, A, ascending
+  std::vector<double> sigma_c; //: the crystal's part at each
+  double w0 = 0.0;
+  double sigma_ref = 0.0;
+  //: Never narrower than sigma_ref (--rotation-width widen): the crystal's
+  //: part at high resolution comes from spot finding's pixels, cut at its
+  //: threshold, so weak spots look narrower than they are -- on insulin the
+  //: two parts' narrower high-resolution boxes lost 9 per cent of the
+  //: intensity there while the wider low-resolution ones gained.
+  bool widen_only = false;
+  bool active() const { return !d.empty() && sigma_ref > 0.0; }
+  double crystal(double spacing) const {
+    if (d.empty())
+      return 0.0;
+    if (spacing <= d.front())
+      return sigma_c.front();
+    if (spacing >= d.back())
+      return sigma_c.back();
+    std::size_t k = 1;
+    while (k < d.size() && d[k] < spacing)
+      ++k;
+    const double f = (spacing - d[k - 1]) / (d[k] - d[k - 1]);
+    return sigma_c[k - 1] + f * (sigma_c[k] - sigma_c[k - 1]);
+  }
+  double sigma_eff(double spacing, double zeta) const {
+    const double c = crystal(spacing), z = zeta < 0.0 ? -zeta : zeta;
+    const double sum = c * c + z * z * w0 * w0;
+    // A floor of a thousandth of a degree: a width of nothing is not one.
+    const double width = sum > 1e-6 ? std::sqrt(sum) : 1e-3;
+    return widen_only && width < sigma_ref ? sigma_ref : width;
+  }
+};
+
 struct Experiment {
   // The setting matrix in force at scan position `z`, in images.
   Mat3 setting_at(double z) const;
@@ -373,6 +421,8 @@ struct Experiment {
   Scan scan;
   std::optional<Crystal> crystal;
   std::string identifier;
+  //: Empty unless mxi integrate --rotation-width two-part set it.
+  RotationWidth rotation_width;
 };
 
 // --------------------------------------------------------------------------

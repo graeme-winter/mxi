@@ -732,3 +732,65 @@ TEST(a_width_fixed_in_rotation_angle_is_told_apart_from_the_crystals) {
   check::is_true(fast > 1.2 && near < 1.1 && fast > near + 0.15,
                  "without w0 the factor falls with 1/|zeta|");
 }
+
+TEST(the_two_part_rotation_width_puts_eps3_in_units_of_sigma_m) {
+  // --rotation-width two-part: each reflection's eps3 scaled by sigma_ref /
+  // sigma_eff, so one grid, mask and box rule serve every width; zeta itself
+  // left as the geometry's.
+  mxi::Experiment e = mxi::simple_experiment(200.0);
+  const mxi::Vec3 s1 =
+      mxi::ray_through(e, 620.0, 540.0) * (1.0 / e.beam.wavelength);
+  const mxi::KabschFrame plain = mxi::kabsch_frame(e, s1);
+  check::close(plain.e3_zeta, plain.zeta, 0.0, "no model: eps3 as Kabsch's");
+  e.rotation_width.d = {2.0, 6.0};
+  e.rotation_width.sigma_c = {0.02, 0.08};
+  e.rotation_width.w0 = 0.07;
+  e.rotation_width.sigma_ref = 0.1;
+  check::close(e.rotation_width.crystal(4.0), 0.05, 1e-12, "interpolated in d");
+  check::close(e.rotation_width.crystal(1.0), 0.02, 0.0,
+               "held at the high end");
+  check::close(e.rotation_width.crystal(9.0), 0.08, 0.0, "and at the low");
+  const mxi::KabschFrame f = mxi::kabsch_frame(e, s1);
+  const double d = 1.0 / (s1 - e.beam.s0()).norm();
+  const double c = e.rotation_width.crystal(d);
+  const double eff = std::sqrt(c * c + f.zeta * f.zeta * 0.07 * 0.07);
+  check::close(f.zeta, plain.zeta, 0.0, "zeta itself unchanged");
+  check::close(f.e3_zeta, f.zeta * 0.1 / eff, 1e-12,
+               "eps3 scaled by sigma_ref / sigma_eff");
+}
+
+TEST(the_rotation_width_for_integration_is_fitted_from_planted_spots) {
+  const double osc = mxi::Scan::radians(0.1);
+  const std::vector<double> sigma_c = {mxi::Scan::radians(0.10),
+                                       mxi::Scan::radians(0.05)};
+  std::vector<std::size_t> planted_bin;
+  const std::vector<mxi::RangeSample> planted =
+      planted_widths(sigma_c, mxi::Scan::radians(0.05), osc, &planted_bin);
+  // The wider crystal at low resolution, as on every crystal measured. Its
+  // spots lie on more images, so it has more samples, and resolution's
+  // quantile bins -- by samples -- would put some of them in the other bin;
+  // as many of each, the wider group's first spots, so the split falls
+  // between the two.
+  std::size_t narrow = 0;
+  for (const std::size_t b : planted_bin)
+    narrow += b == 1 ? 1 : 0;
+  std::vector<mxi::RangeSample> samples;
+  std::vector<double> sample_d;
+  std::size_t wide = 0;
+  for (std::size_t k = 0; k < planted.size(); ++k) {
+    if (planted_bin[k] == 0 && wide++ >= narrow)
+      continue;
+    samples.push_back(planted[k]);
+    sample_d.push_back(planted_bin[k] == 0 ? 6.0 : 2.5);
+  }
+  mxi::RotationWidth width;
+  check::is_true(
+      mxi::fit_rotation_width(samples, sample_d, 0.1, 0.08, &width, 2),
+      "fitted");
+  check::is_true(width.active(), "and in use");
+  check::close(width.w0, 0.05, 0.0075, "w0, degrees");
+  check::close(width.d[0], 2.5, 0.0, "the high-resolution point first");
+  check::close(width.sigma_c[0], 0.05, 0.005, "its crystal width");
+  check::close(width.sigma_c[1], 0.10, 0.01, "the low-resolution one's");
+  check::close(width.sigma_ref, 0.08, 0.0, "sigma_M kept as the unit");
+}

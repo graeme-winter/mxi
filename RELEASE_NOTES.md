@@ -7,6 +7,12 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 ## Unreleased -- since 1.3.4
 
 **New**
+- mxi integrate --rotation-width two-part|widen (experimental): each box and
+  profile sized by its own width in rotation angle, the crystal's part by
+  resolution and a part fixed in rotation angle, fitted to the indexed spots;
+  widen never narrower than sigma_M. On insulin widen lowers the error model's
+  b 10 per cent and raises the lowest shell's I/sigma 4 per cent, the rest
+  unchanged (docs/integration.md).
 - mxi profile --bins N: sigma_M fitted by resolution and by 1/|zeta|, at equal
   spot strength too; the width in rotation angle as two parts, the crystal's
   sigma_c(d) / |zeta| and w0 fixed in rotation angle, fitted together; and

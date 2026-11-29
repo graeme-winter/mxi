@@ -62,9 +62,9 @@ std::vector<double> render_shoebox(const Experiment &e, const Shoebox &box,
     const double phi_low =
         Scan::radians(e.scan.osc_start) +
         (image - static_cast<double>(e.scan.z_offset)) * width;
-    double e3_low = Scan::degrees(frame.zeta * (phi_low - phi_calculated));
+    double e3_low = Scan::degrees(frame.e3_zeta * (phi_low - phi_calculated));
     double e3_high =
-        Scan::degrees(frame.zeta * (phi_low + width - phi_calculated));
+        Scan::degrees(frame.e3_zeta * (phi_low + width - phi_calculated));
     if (e3_low > e3_high)
       std::swap(e3_low, e3_high);
     // The Gaussian integrated over the image, which is what the image records.

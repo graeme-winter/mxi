@@ -972,3 +972,29 @@ speed, spindle jitter with neither speed nor image width, an effect tied to the
 image with the image width -- two short collections, one at a fifth of the speed
 and one in half-width images, tell them apart; an encoder captured at every
 frame trigger would see spindle jitter directly.
+
+## Integrating with the two-part width: --rotation-width (29 November, experimental)
+
+mxi integrate --rotation-width two-part fits the two-part width to the indexed
+spots as mxi profile --bins does (fit_rotation_width: the joint fit,
+counts-weighted, over eight quantile bins of resolution), puts it on each
+lattice's experiment (RotationWidth, geometry.hh), and sizes each reflection's
+box, foreground and profile by its own width, sigma_eff = sqrt(sigma_c(d)^2 +
+(|zeta| w0)^2) in eps3 units, sigma_c interpolated in d. Grids and masks stay in
+units of the single sigma_M: kabsch_frame gives each frame an e3_zeta, zeta
+sigma_M / sigma_eff, with which every eps3 is formed, and the box's rotation
+extent and the partiality too; zeta itself stays for the geometry. With no model
+e3_zeta is zeta and nothing changes (412 C++ tests as before). The device's fit
+forms frames on the device, so with the option fitting is on the CPU for now.
+--rotation-width widen uses the two parts but never narrower than sigma_M.
+
+Insulin (30 degrees), single against two-part against widen: the error model's b
+0.0190, 0.0169, 0.0171; the lowest shell's <I/sigma> 43.6, 44.1, 45.3 and Rmeas
+0.026, 0.024, 0.024, its <I> 2 per cent up with two-part, the tails captured.
+Two-part lost at high resolution -- <I> 9 per cent down from 2.8 to 2.0 A,
+I/sigma 4 to 5 per cent, Rmeas a little up: its narrower boxes there cut signal,
+the crystal's part at high resolution, fitted from spot finding's threshold-cut
+pixels, being too small. Widen keeps the low-resolution gains and matches single
+at every higher shell; overall <I/sigma> 17.5, 17.2, 17.8. So the widths at high
+resolution want measuring from the integrated shoeboxes, uncut, before two-part
+can narrow boxes with confidence; until then widen is the variant to try.

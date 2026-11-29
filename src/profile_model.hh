@@ -144,6 +144,17 @@ JointWidthFit fit_joint_width(const std::vector<RangeSample> &samples,
                               std::size_t bins, double oscillation,
                               bool weighted);
 
+//: The two-part rotation width for integration (mxi integrate
+//: --rotation-width two-part): fit_joint_width, counts-weighted, over `bins`
+//: quantile bins of the samples' resolutions, each bin's crystal width put
+//: at its median resolution. sample_d is each sample's spot's resolution;
+//: degrees in and out. False, and `out` left as it was, with too few
+//: samples to fit.
+bool fit_rotation_width(const std::vector<RangeSample> &samples,
+                        const std::vector<double> &sample_d,
+                        double osc_width_deg, double sigma_ref_deg,
+                        RotationWidth *out, std::size_t bins = 8);
+
 //: One factor f on every sample's crystal width, the rest held: phi width^2 =
 //: (f sigma_c / |zeta|)^2 + w0^2. Near one in every bin of 1/|zeta| where the
 //: model holds; falling with 1/|zeta| where part of the width does not scale
@@ -168,6 +179,13 @@ struct KabschFrame {
   Vec3 e1, e2, e3;
   Vec3 s1;
   double zeta = 0.0;
+  //: What eps3 is formed with, eps3 = e3_zeta (phi - phi_c): zeta itself,
+  //: or with the experiment's two-part rotation width zeta sigma_ref /
+  //: sigma_eff, which puts the reflection's width into units of the single
+  //: sigma_M every grid, mask and box is built in (RotationWidth, geometry.hh).
+  //: zeta stays the geometry's -- the Lorentz factor, the min-zeta cut, the
+  //: zeta column.
+  double e3_zeta = 0.0;
 };
 KabschFrame kabsch_frame(const Experiment &e, const Vec3 &s1);
 

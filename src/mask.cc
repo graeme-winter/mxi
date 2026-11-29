@@ -108,8 +108,8 @@ bool integration_bbox(const Experiment &e, const Prediction &p,
   // In the rotation direction the box follows the foreground: DIALS' image
   // extents agree with ours already, 99.3 per cent of the time, so widening
   // here would break what is right to fix what is not.
-  const double half =
-      Scan::radians(options.n_sigma * options.sigma_m) / std::fabs(frame.zeta);
+  const double half = Scan::radians(options.n_sigma * options.sigma_m) /
+                      std::fabs(frame.e3_zeta);
   const double z_low = e.scan.z_from_phi(p.phi - half);
   const double z_high = e.scan.z_from_phi(p.phi + half);
 
@@ -205,7 +205,7 @@ void region_of(const Experiment &e, const Prediction &p,
     const double phi = Scan::radians(e.scan.osc_start) +
                        (image - static_cast<double>(e.scan.z_offset)) * width;
     eps3[static_cast<std::size_t>(z)] =
-        Scan::degrees(frame.zeta * (phi - p.phi));
+        Scan::degrees(frame.e3_zeta * (phi - p.phi));
   }
 
   if (options.shape == RegionShape::kDials) {
@@ -217,10 +217,9 @@ void region_of(const Experiment &e, const Prediction &p,
     const double limit = options.n_sigma * options.sigma_d;
     for (std::int32_t y = 0; y < cy; ++y)
       for (std::int32_t x = 0; x < cx; ++x) {
-        const Epsilon c = epsilon_of(e, frame, panel,
-                                     static_cast<double>(bbox[0] + x),
-                                     static_cast<double>(bbox[2] + y), p.phi,
-                                     p.phi);
+        const Epsilon c =
+            epsilon_of(e, frame, panel, static_cast<double>(bbox[0] + x),
+                       static_cast<double>(bbox[2] + y), p.phi, p.phi);
         r2[static_cast<std::size_t>(y) * static_cast<std::size_t>(cx) +
            static_cast<std::size_t>(x)] =
             (c.e1 * c.e1 + c.e2 * c.e2) / (limit * limit);
@@ -228,9 +227,9 @@ void region_of(const Experiment &e, const Prediction &p,
     std::vector<std::uint8_t> face_in(static_cast<std::size_t>(face));
     for (std::int32_t y = 0; y < ny; ++y)
       for (std::int32_t x = 0; x < nx; ++x) {
-        const std::size_t a = static_cast<std::size_t>(y) *
-                                  static_cast<std::size_t>(cx) +
-                              static_cast<std::size_t>(x);
+        const std::size_t a =
+            static_cast<std::size_t>(y) * static_cast<std::size_t>(cx) +
+            static_cast<std::size_t>(x);
         const double nearest =
             std::min(std::min(r2[a], r2[a + 1]),
                      std::min(r2[a + static_cast<std::size_t>(cx)],

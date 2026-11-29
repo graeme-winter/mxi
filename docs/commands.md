@@ -262,6 +262,13 @@ usage: mxi integrate [options] EXPT [INDEXED_REFL]
                     default); each eps within n sigma at the centre (box,
                     mxi's before 1.3.3); or the ellipsoid
   --box-scale S     box is S times wider than the foreground (2, as DIALS)
+  --rotation-width single|two-part  a spot's width in rotation angle:
+                    sigma_M / |zeta| (single, the default), or EXPERIMENTAL
+                    two parts fitted to the indexed spots, the crystal's
+                    sigma_c(d) / |zeta| and w0 fixed in rotation angle,
+                    sizing each box and profile by its own width (CPU
+                    fitting only; docs/integration.md); widen, the two
+                    parts but never narrower than sigma_M
   --min-zeta Z      skip reflections nearer the rotation axis than this
                     (0.05, as DIALS): no box, no reading, no part in the
                     profile model. A reflection's extent in phi goes as

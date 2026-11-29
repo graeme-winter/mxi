@@ -82,9 +82,9 @@ void add_to_grid(const Experiment &e, const Shoebox &box, const Vec3 &s1,
         (image - static_cast<double>(e.scan.z_offset)) * width;
     const double phi_high = phi_low + width;
     double e3_low =
-        Scan::degrees(frame.zeta * (phi_low - phi_calculated)) - centre3;
+        Scan::degrees(frame.e3_zeta * (phi_low - phi_calculated)) - centre3;
     double e3_high =
-        Scan::degrees(frame.zeta * (phi_high - phi_calculated)) - centre3;
+        Scan::degrees(frame.e3_zeta * (phi_high - phi_calculated)) - centre3;
     if (e3_low > e3_high)
       std::swap(e3_low, e3_high);
     const double e3_span = e3_high - e3_low;

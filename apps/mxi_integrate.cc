@@ -348,6 +348,18 @@ void usage(const char *program) {
       "                    mxi's before 1.3.3); or the ellipsoid\n"
       "  --box-scale S     box is S times wider than the foreground (2, as "
       "DIALS)\n"
+      "  --rotation-width single|two-part  a spot's width in rotation angle:\n"
+      "                    sigma_M / |zeta| (single, the default), or "
+      "EXPERIMENTAL\n"
+      "                    two parts fitted to the indexed spots, the "
+      "crystal's\n"
+      "                    sigma_c(d) / |zeta| and w0 fixed in rotation "
+      "angle,\n"
+      "                    sizing each box and profile by its own width "
+      "(CPU\n"
+      "                    fitting only; docs/integration.md); widen, the "
+      "two\n"
+      "                    parts but never narrower than sigma_M\n"
       "  --min-zeta Z      skip reflections nearer the rotation axis than "
       "this\n"
       "                    (0.05, as DIALS): no box, no reading, no part in "
@@ -1032,7 +1044,8 @@ int run_integrate(int argc, char **argv) {
       "--least-measured",
       "--postrefine",
       "--postrefine-points",
-      "--output-expt"};
+      "--output-expt",
+      "--rotation-width"};
   std::set<std::string> takes_value = known;
   takes_value.erase("--save-shoeboxes");
   takes_value.erase("--timing");
@@ -1156,7 +1169,8 @@ int run_integrate(int argc, char **argv) {
     // carried through (docs/multi-lattice.md, stage 2).
     const ExperimentList whole = read_experiments(args.positional[0]);
     const Lattices views = lattices_of(whole);
-    const ExperimentList experiments = views.list;
+    // Not const: --rotation-width two-part sets each lattice's model on it.
+    ExperimentList experiments = views.list;
     // A lattice's place in the whole list: its id, in what is read and written.
     const auto whole_id = [&](std::size_t lattice) {
       return static_cast<std::int64_t>(
@@ -1214,6 +1228,15 @@ int run_integrate(int argc, char **argv) {
       return 2;
     }
     const bool sigma_m_weighted = sigma_m_estimator == "extended";
+    const std::string rotation_width = args.value("--rotation-width", "single");
+    if (rotation_width != "single" && rotation_width != "two-part" &&
+        rotation_width != "widen") {
+      mxi::eprint("mxi integrate: --rotation-width is single, two-part or "
+                  "widen, not %s\n",
+                  rotation_width.c_str());
+      return 2;
+    }
+    const bool two_part_width = rotation_width != "single";
     double n_sigma = args.number("--n-sigma", 0.0);
     const char *source = "the command line";
     // Each lattice's profile model, from its own spots (docs/multi-lattice.md):
@@ -1264,6 +1287,7 @@ int run_integrate(int argc, char **argv) {
           std::vector<Shoebox> selected;
           std::vector<Vec3> beams;
           std::vector<RangeSample> samples;
+          std::vector<double> sample_d; // each sample's spot's resolution
           for (std::size_t i = 0; i < strong->nrows && i < strong_boxes.size();
                ++i) {
             if (by_id && strong->at("id").integer(i) != whole_id(l))
@@ -1282,10 +1306,12 @@ int run_integrate(int argc, char **argv) {
               continue;
             selected.push_back(strong_boxes[i]);
             beams.push_back(beam);
+            const double spot_d = 1.0 / (beam - le.beam.s0()).norm();
             for (const RangeSample &sample :
                  range_samples(le, strong_boxes[i], cal_in.real(i, 2),
                                compute_zeta(le, beam))) {
               samples.push_back(sample);
+              sample_d.push_back(spot_d);
             }
           }
           const double t_b_start = now_wall();
@@ -1299,6 +1325,16 @@ int run_integrate(int argc, char **argv) {
             lm = reflecting_range(samples, Scan::radians(le.scan.osc_width),
                                   0.0, sigma_m_weighted);
           }
+          if (two_part_width && lm > 0.0 &&
+              !fit_rotation_width(samples, sample_d, le.scan.osc_width, lm,
+                                  &experiments.experiments[l].rotation_width)) {
+            mxi::eprint("mxi integrate: --rotation-width two-part needs more "
+                        "indexed spots than these (%zu images) to fit\n",
+                        samples.size());
+            return 1;
+          }
+          experiments.experiments[l].rotation_width.widen_only =
+              rotation_width == "widen";
           t_model_m += now_wall() - t_m_start;
           // Which were estimated: a number given is not.
           sources[l] =
@@ -1344,6 +1380,19 @@ int run_integrate(int argc, char **argv) {
                  "foreground to %.1f sigma\n",
                  lattice_masks[l].sigma_d, lattice_masks[l].sigma_m, sources[l],
                  lattice_masks[l].n_sigma);
+      const RotationWidth &rw = experiments.experiments[l].rotation_width;
+      if (rw.active()) {
+        mxi::print("  Rotation width in two parts (--rotation-width %s, "
+                   "EXPERIMENTAL): w0 %.4f deg fixed in rotation angle; the "
+                   "crystal's part, sigma_c(d) / |zeta|:\n   ",
+                   rw.widen_only ? "widen" : "two-part", rw.w0);
+        for (std::size_t k = rw.d.size(); k-- > 0;)
+          mxi::print(" %.2f A %.4f%s", rw.d[k], rw.sigma_c[k], k ? "," : "\n");
+        mxi::print("  Each box and profile sized by its own width%s; the "
+                   "foreground to %.1f of it\n",
+                   rw.widen_only ? ", never narrower than sigma_m" : "",
+                   lattice_masks[l].n_sigma);
+      }
     }
     // Internal, for the lattices of a sweep integrated each beside the others
     // (integrate_several): the profile model alone, written with the models,
@@ -2109,8 +2158,12 @@ int run_integrate(int argc, char **argv) {
           le.crystal ? resolution(*le.crystal, p.h, p.k, p.l) : 0.0;
       const double z_of = compute_zeta(e, p.s1);
       zeta_column.reals[row] = z_of;
+      // In units of sigma_M, as the box: e3_zeta is zeta itself unless the
+      // two-part rotation width is in use.
+      const double z_width =
+          le.rotation_width.active() ? kabsch_frame(le, p.s1).e3_zeta : z_of;
       part_column.reals[row] =
-          partiality(e.scan, p.phi, z_of, lattice_masks[lattice].sigma_m,
+          partiality(e.scan, p.phi, z_width, lattice_masks[lattice].sigma_m,
                      box->bbox[4], box->bbox[5]);
       // Every reflection here is its own, since nothing splits one across two
       // rows; DIALS uses this to tie the pieces of a split reflection together.
@@ -2577,6 +2630,13 @@ int run_integrate(int argc, char **argv) {
     // boxes at a time; --gpu-emulate the same on the CPU. One pass only.
     const bool emulate_gpu = args.has("--gpu-emulate");
     bool use_gpu = emulate_gpu || args.has("-g") || args.has("--gpu");
+    // The device's fit forms each reflection's frame on the device, without
+    // the two-part rotation width: until it does, the CPU's.
+    if (use_gpu && experiments.experiments[0].rotation_width.active()) {
+      mxi::print("--gpu: the two-part rotation width is fitted on the CPU "
+                 "only, for now\n");
+      use_gpu = false;
+    }
     // A device takes each box's background as one number: the box's array of
     // it is filled only where it is read -- learning, a fit on the CPU, a box
     // saved (see IntegrateOptions::fill_background).
