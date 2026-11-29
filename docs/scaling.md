@@ -686,6 +686,16 @@ to tell whether the excess is the profile model's. And mxeq capture
 (docs/integration.md) looks for its source in the images: whether the boxes hold
 the spots.
 
+Case 3 both ways (29 November): summed and profile-fitted alike, strong SdF over
+the fastest bin's rising to about 2.2 in the slowest -- the excess is not the
+profile model's, but in what both take from the same boxes. Their levels mean
+nothing without the error model (3 to 7 for strong low-resolution reflections),
+so for sum and prf the report gives each shell over its fastest bin. mxeq
+capture on the same data found the boxes too narrow for strong spots, their
+tails cut on both sides; but the share overrunning falls a little with crossing
+time while the excess rises, so lost tails account for the excess at low
+resolution and for strong spots, not alone for its growth with 1/|zeta|.
+
 ## Decisions
 
 * **gemmi** for space groups, pinned at a release as a submodule, behind
