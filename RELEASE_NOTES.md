@@ -4,6 +4,15 @@ Newest first. Each release lists first what changes results or commands -- a
 default changed, an option renamed or gone -- then what is new, then what is
 fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 
+## Unreleased -- since 1.3.5
+
+**New**
+- mxi-view --max N, and a Max box beside the contrast slider: the darkest grey
+  held at a number of counts through new images and sums. The viewer treats
+  pixels at the detector's saturation value or count cutoff as overloaded, not
+  only those at the data type's limit: 32-bit frames from a detector read out
+  16-bit had put the automatic contrast at 65535.
+
 ## 1.3.5 -- 2 December 2026
 
 **Changed: results, where a pixel exceeds the trusted range**

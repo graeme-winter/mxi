@@ -272,3 +272,32 @@ def test_mxi_view_opens_mxi_uis_viewer(tmp_path):
     p.terminate()
     _out, err = p.communicate(timeout=10)
     assert alive, err.decode()[-500:]
+
+
+def test_a_detectors_own_overload_marker_is_treated_as_overloaded(tmp_path):
+    # Graeme, 0.01 degree images (29 November): frames written 32-bit from a
+    # detector read out 16-bit keep its 65535 marker under the type's limit,
+    # and the grey scale's top went there.
+    import h5py
+
+    t = tools()
+    frames = np.full((2, 8, 8), 3, np.uint32)
+    frames[:, :3, :] = 65535
+    frames[0, 5, 5] = 40
+    for where in (
+        "entry/instrument/detector/saturation_value",
+        "entry/instrument/detector/detectorSpecific/countrate_correction_count_cutoff",
+        None,
+    ):
+        path = tmp_path / f"m{0 if where is None else len(where)}.nxs"
+        with h5py.File(path, "w") as f:
+            f.create_dataset("entry/data/data", data=frames)
+            if where:
+                f.create_dataset(where, data=65535)
+        frame = t.Images(str(path)).frame(0)
+        if where:
+            assert np.all(frame[:3] == 0), where
+            assert frame[5, 5] == 40 and t.display_top(frame) < 100
+        else:
+            # Nothing says so: the marker stays, as before.
+            assert np.all(frame[:3] == 65535)
