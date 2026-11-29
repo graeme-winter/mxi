@@ -998,3 +998,30 @@ pixels, being too small. Widen keeps the low-resolution gains and matches single
 at every higher shell; overall <I/sigma> 17.5, 17.2, 17.8. So the widths at high
 resolution want measuring from the integrated shoeboxes, uncut, before two-part
 can narrow boxes with confidence; until then widen is the variant to try.
+
+Case 3 with widen (Graeme, 29 November): integration and the crossing trend as
+without it. There the single sigma_M is already 0.129 degrees, and widen only
+widens: only fast low-resolution reflections, by at most a fifth; near the axis
+the single sigma_M gives the wider box already. With the n_sigma 4 and 5 runs,
+the second sign that the crossing excess is not the boxes' size.
+
+mxeq crossing now reports bias as well as scatter -- each cell's strong
+reflections' median deviation from their equivalents' mean, as a per cent of it
+-- and --fully-measured keeps only reflections whose whole profile fell on valid
+pixels. Insulin: --fully-measured keeps 98 per cent and the slope (+0.33 against
++0.31), so not spots lost in gaps or masks. But near the axis the strong sit
+ABOVE their equivalents: +2.2 per cent in the slowest bin of the low shell,
+rising +0.8 to +4.2 across the high one. Summed and profile-fitted both,
+profile-fitted twice as much (-1.6 to +3.1 and -1.6 to +5.3 per cent, summed
+-0.6 to +1.8 and +0.9 to +2.3): a part common to both, and a part of profile
+fitting's own.
+
+The two-part width removes profile fitting's part where its widths are right:
+profile-fitted bias in the low shell +0.8, -0.1, -0.3, +0.6 per cent, flat to 1,
+against -1.6 rising to +3.1 with the single sigma_M -- near the axis the spots
+are narrower in eps3 than one sigma_M, and a profile too wide for its spot
+biases the fit. In the high shell it overcorrects (+3.3 to -1.1), its widths
+there too small, as before; widen leaves the bias as single's. The scatter near
+the axis stays (SdF 1.15 against 1.16): bias and excess scatter are two things
+there. So the widths at high resolution measured from the integrated shoeboxes,
+uncut, are what the two-part width wants next.

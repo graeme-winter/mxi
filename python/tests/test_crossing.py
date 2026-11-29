@@ -55,3 +55,26 @@ def test_a_reflection_measured_once_has_no_deviation():
     assert np.isnan(delta[0])
     # Two of one reflection: each against the other, sigma sqrt(2).
     assert np.allclose(delta[1:], [-2.0 / np.sqrt(2.0), 2.0 / np.sqrt(2.0)])
+
+
+def test_a_bias_near_the_axis_is_reported_as_a_bias_not_only_scatter():
+    # Graeme's case 3 and insulin (29 November): near the axis the strong sit
+    # above their equivalents -- a correction's error, not noise.
+    rng = np.random.default_rng(5)
+    n_unique, per = 400, 8
+    truth = rng.uniform(5000, 20000, n_unique)
+    keys = np.repeat(np.arange(n_unique), per)
+    t = np.tile(np.linspace(1.0, 3.0, per), n_unique)
+    x = truth[keys] * (1.0 + np.where(t > 2.5, 0.05, 0.0))
+    s = 0.01 * x
+    x = x + rng.normal(0.0, 1.0, x.size) * s
+    frac = crossing.fractional_deviations(keys, x, s)
+    near, far = t > 2.5, t < 2.0
+    # Two of each eight carry the bias, and lift the others' mean too: the
+    # unbiased read about -1.4 per cent, the biased about +4.3 -- the
+    # contrast, about 5.7, is what shows.
+    contrast = np.median(frac[near]) - np.median(frac[far])
+    assert 0.045 < contrast < 0.07
+    assert np.median(frac[far]) < 0 < np.median(frac[near])
+    r = crossing.analyse_arrays(keys, x, s, np.full(x.size, 3.0), t, None, 1, 4, 10.0)
+    assert r.cells[-1].bias_strong - r.cells[0].bias_strong > 0.04

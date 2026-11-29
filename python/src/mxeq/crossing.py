@@ -64,6 +64,8 @@ class Cell:
     sdf_strong: float  #: the spread of delta, I / sigma above the threshold
     t_median: float  #: median 1 / |zeta|
     frames_median: float  #: median frames spanned, nan without bbox
+    #: median fractional deviation of the strong from their equivalents
+    bias_strong: float = float("nan")
 
 
 @dataclass
@@ -95,6 +97,27 @@ def deviations(keys: np.ndarray, x: np.ndarray, s: np.ndarray) -> np.ndarray:
     delta[~usable] = np.nan
     delta[n[inverse] < 2] = np.nan
     return delta
+
+
+def fractional_deviations(keys: np.ndarray, x: np.ndarray, s: np.ndarray) -> np.ndarray:
+    """Each observation's deviation from the inverse-variance mean of its
+    equivalents, itself left out, as a fraction of that mean: a bias where
+    the excess near the axis is a correction's error (the Lorentz factor,
+    absorption), scatter about zero where it is noise. NaN where it has no
+    equivalent or their mean is not positive."""
+    _, inverse = np.unique(keys, return_inverse=True)
+    w = 1.0 / (s * s)
+    W = np.bincount(inverse, weights=w)
+    S = np.bincount(inverse, weights=w * x)
+    n = np.bincount(inverse)
+    W_others = W[inverse] - w
+    usable = (W_others > 1e-12 * W[inverse]) & (n[inverse] >= 2)
+    safe = np.where(usable, W_others, 1.0)
+    mean_others = (S[inverse] - w * x) / safe
+    out = np.full(len(x), np.nan)
+    good = usable & (mean_others > 0)
+    out[good] = (x[good] - mean_others[good]) / mean_others[good]
+    return out
 
 
 def _spread(v: np.ndarray) -> float:
@@ -142,6 +165,7 @@ def analyse_arrays(
     sigmas, resolution, the crossing time's proxy (1/|zeta|), and the frames
     each spot spans if known."""
     delta = deviations(keys, x, s)
+    fraction = fractional_deviations(keys, x, s)
     ok = np.isfinite(delta) & np.isfinite(d) & np.isfinite(t) & (t > 0)
     if frames is None:
         frames = np.full(len(x), np.nan)
@@ -169,6 +193,12 @@ def analyse_arrays(
                     sdf=_spread(delta[sel]),
                     sdf_strong=_spread(delta[strong_sel]),
                     t_median=float(np.median(t[sel])) if sel.size else float("nan"),
+                    bias_strong=(
+                        float(np.nanmedian(fraction[strong_sel]))
+                        if strong_sel.size >= 10
+                        and np.any(np.isfinite(fraction[strong_sel]))
+                        else float("nan")
+                    ),
                     frames_median=(
                         float(np.nanmedian(frames[sel]))
                         if sel.size and np.any(np.isfinite(frames[sel]))
@@ -193,7 +223,9 @@ def analyse_arrays(
 INTENSITIES = ("scale", "sum", "prf")
 
 
-def gather(table, experiments, anomalous=False, intensity="scale"):
+def gather(
+    table, experiments, anomalous=False, intensity="scale", fully_measured=False
+):
     """The arrays analyse_arrays wants, from a scaled table: observations
     scaling used, with a scale factor, a variance and zeta; the intensity
     scaled, or the summed or profile-fitted one corrected as scaling does."""
@@ -264,6 +296,14 @@ def gather(table, experiments, anomalous=False, intensity="scale"):
         # recorded essentially whole: a partial's summed intensity is divided
         # by its partiality, which amplifies its errors whatever its crossing.
         good &= np.asarray(table["partiality"], dtype=float) >= 0.95
+    if fully_measured:
+        # Only reflections whose whole profile fell on valid pixels (Graeme's
+        # case 3, 29 November: near-axis spots land along one line of the
+        # detector -- if gaps or masks run along it, the excess there could be
+        # spots partly lost).
+        if "profile.measured" not in c:
+            raise ValueError("--fully-measured needs the profile.measured column")
+        good &= np.asarray(table["profile.measured"], dtype=float) >= 0.999
     sel = np.nonzero(good)[0]
     keys = asu_keys(hkl[sel], hall, anomalous)
     x = i[sel] / g[sel]
@@ -322,6 +362,17 @@ def report(r: Result, bins: int = 4, relative: bool = False) -> str:
                 for c in own
             )
         )
+        lines.append(
+            f"  {'':14s} {'bias %':6s}"
+            + "".join(
+                (
+                    f" {100.0 * c.bias_strong:+9.2f}"
+                    if np.isfinite(c.bias_strong)
+                    else f" {'-':>9s}"
+                )
+                for c in own
+            )
+        )
         lines.append(f"  {'':14s} {'n':6s}" + "".join(f" {c.n:9d}" for c in own))
     lines += [
         "",
@@ -338,9 +389,17 @@ def report(r: Result, bins: int = 4, relative: bool = False) -> str:
     return "\n".join(lines)
 
 
-def run(path, shells=4, bins=4, strong=10.0, anomalous=False, intensity="scale"):
+def run(
+    path,
+    shells=4,
+    bins=4,
+    strong=10.0,
+    anomalous=False,
+    intensity="scale",
+    fully_measured=False,
+):
     keys, x, s, d, t, frames = gather(
-        refl.load(path), expt.load(path), anomalous, intensity
+        refl.load(path), expt.load(path), anomalous, intensity, fully_measured
     )
     text = report(
         analyse_arrays(keys, x, s, d, t, frames, shells, bins, strong),
@@ -354,6 +413,13 @@ def run(path, shells=4, bins=4, strong=10.0, anomalous=False, intensity="scale")
             "The error model's calibration by resolution and crossing time -- the "
             f"{kind} intensities, with integration's variances, so each shell's "
             "SdF over its fastest bin's: the trend, not the level",
+            1,
+        )
+    if fully_measured:
+        text = text.replace(
+            "The error model's calibration by resolution and crossing time",
+            "The error model's calibration by resolution and crossing time -- only "
+            "reflections whose whole profile was measured",
             1,
         )
     return text

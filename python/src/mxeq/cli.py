@@ -214,6 +214,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cr.add_argument("--anomalous", action="store_true", help="Friedel mates apart")
     cr.add_argument(
+        "--fully-measured",
+        action="store_true",
+        help="only reflections whose whole profile fell on valid pixels "
+        "(profile.measured 1): whether the excess near the axis is spots "
+        "partly lost in gaps or masks",
+    )
+    cr.add_argument(
         "--intensity",
         choices=["scale", "sum", "prf"],
         default="scale",
@@ -894,6 +901,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.strong,
                 args.anomalous,
                 args.intensity,
+                args.fully_measured,
             )
         )
         return 0
