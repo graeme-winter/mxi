@@ -49,6 +49,16 @@ def test_strong_spots_with_an_early_tail_overrun_before_and_arrive_early():
     r = capture.analyse_arrays(spot, box, d, t, strength, bins=4, dz=dz)
     weakest, strongest = r.by_strength[0], r.by_strength[-1]
     assert weakest.frac_before == 0.0
-    assert strongest.frac_before > 0.95 and abs(strongest.mean_before - 2.0) < 1e-9
+    assert strongest.frac_before > 0.95 and abs(strongest.frames_before - 2.0) < 1e-9
     assert strongest.dz < 0 < weakest.dz
     assert r.overall.frac_after == 0.0
+
+
+def test_a_spot_deeper_than_twice_its_box_is_set_aside():
+    box = np.tile([0, 10, 0, 10, 10, 20], (4, 1))
+    spot = np.tile([2, 8, 2, 8, 12, 18], (4, 1))
+    spot[0, 4], spot[0, 5] = 0, 300  # a streak or merged spots, not one spot
+    d, t, strength = np.full(4, 3.0), np.full(4, 1.2), np.arange(4.0) + 1
+    r = capture.analyse_arrays(spot, box, d, t, strength, bins=1)
+    assert r.overlong == 1 and r.matched == 3
+    assert r.overall.frac_before == 0.0 and r.overall.frac_after == 0.0

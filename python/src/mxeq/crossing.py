@@ -272,7 +272,7 @@ def gather(table, experiments, anomalous=False, intensity="scale"):
     return keys, x, s, d[sel], t, (frames[sel] if frames is not None else None)
 
 
-def report(r: Result, bins: int = 4) -> str:
+def report(r: Result, bins: int = 4, relative: bool = False) -> str:
     lines = [
         "The error model's calibration by resolution and crossing time",
         f"{r.observations} observations with an equivalent; SdF, the spread of each "
@@ -298,11 +298,27 @@ def report(r: Result, bins: int = 4) -> str:
                 f"  {'':14s} {'frames':6s}"
                 + "".join(f" {c.frames_median:9.1f}" for c in own)
             )
-        lines.append(f"  {'':14s} {'SdF':6s}" + "".join(f" {c.sdf:9.3f}" for c in own))
+        # Integration's own variances, without the error model, give SdF levels
+        # of no meaning for strong reflections; the trend within a shell, over
+        # its fastest bin, is what sum and prf can show.
+        base = own[0].sdf if relative and own and np.isfinite(own[0].sdf) else 1.0
+        base_s = (
+            next((c.sdf_strong for c in own if np.isfinite(c.sdf_strong)), float("nan"))
+            if relative
+            else 1.0
+        )
+        label = "SdF/1st" if relative else "SdF"
+        lines.append(
+            f"  {'':14s} {label:6s}" + "".join(f" {c.sdf / base:9.3f}" for c in own)
+        )
         lines.append(
             f"  {'':14s} {'strong':6s}"
             + "".join(
-                f" {c.sdf_strong:9.3f}" if np.isfinite(c.sdf_strong) else f" {'-':>9s}"
+                (
+                    f" {c.sdf_strong / base_s:9.3f}"
+                    if np.isfinite(c.sdf_strong) and np.isfinite(base_s)
+                    else f" {'-':>9s}"
+                )
                 for c in own
             )
         )
@@ -326,14 +342,18 @@ def run(path, shells=4, bins=4, strong=10.0, anomalous=False, intensity="scale")
     keys, x, s, d, t, frames = gather(
         refl.load(path), expt.load(path), anomalous, intensity
     )
-    text = report(analyse_arrays(keys, x, s, d, t, frames, shells, bins, strong), bins)
+    text = report(
+        analyse_arrays(keys, x, s, d, t, frames, shells, bins, strong),
+        bins,
+        relative=intensity != "scale",
+    )
     if intensity != "scale":
         kind = "summed" if intensity == "sum" else "profile-fitted"
         text = text.replace(
             "The error model's calibration by resolution and crossing time",
             "The error model's calibration by resolution and crossing time -- the "
-            f"{kind} intensities, with integration's variances: compare trends, "
-            "not levels",
+            f"{kind} intensities, with integration's variances, so each shell's "
+            "SdF over its fastest bin's: the trend, not the level",
             1,
         )
     return text

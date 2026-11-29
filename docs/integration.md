@@ -885,3 +885,15 @@ tails and only a weak one's peak, so the tail pulls a strong spot's centroid,
 and its start, earlier. A tail in the direction of time rather than of geometry,
 being the same for entering and exiting reflections; a box that misses it loses
 signal in proportion to the intensity, which the error model's b then absorbs.
+
+Graeme's case 3, the same protein as case 1 (248,645 spots): the overruns
+symmetric, dz near zero throughout -- 13.2 per cent of the strongest quarter
+began before their box and 14.4 per cent ended after it, 12.2 and 13.5 per cent
+below 3.15 A. This crystal's rocking curve has heavier tails on both sides than
+the mosaicity model allows, and boxes of three widths either side cut them off
+for strong spots: the boxes too narrow. Its means, tens to hundreds of frames,
+came from a few spot-finding boxes merged or streaked through many frames, so
+the report gives the median overrun and sets aside spots deeper than twice their
+box, counting them. The direct test is integrating again with a wider box, mxi
+integrate --n-sigma 4 or 5, and running mxeq capture and mxeq crossing on the
+result.

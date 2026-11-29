@@ -47,8 +47,8 @@ class Bin:
     frac_before: float
     frac_after: float
     frac_side: float
-    mean_before: float  #: frames, over the spots that overrun before
-    mean_after: float
+    frames_before: float  #: median frames, over the spots that overrun before
+    frames_after: float
     spot_depth: float  #: median frames the spot spans
     box_depth: float  #: median frames the box spans
     t_median: float = float("nan")
@@ -59,6 +59,7 @@ class Bin:
 class Result:
     matched: int = 0
     unmatched: int = 0
+    overlong: int = 0  #: spots deeper than twice their box, set aside
     overall: Bin | None = None
     by_crossing: list = field(default_factory=list)
     by_resolution: list = field(default_factory=list)
@@ -105,8 +106,8 @@ def _bin(label, before, after, side, spot_depth, box_depth, t, dz):
         frac_before=float(b.mean()),
         frac_after=float(a.mean()),
         frac_side=float((side > 0).mean()),
-        mean_before=float(before[b].mean()) if b.any() else 0.0,
-        mean_after=float(after[a].mean()) if a.any() else 0.0,
+        frames_before=float(np.median(before[b])) if b.any() else 0.0,
+        frames_after=float(np.median(after[a])) if a.any() else 0.0,
         spot_depth=float(np.median(spot_depth)),
         box_depth=float(np.median(box_depth)),
         t_median=float(np.median(t)),
@@ -118,12 +119,21 @@ def analyse_arrays(spot_bbox, box_bbox, d, t, strength, bins=4, dz=None):
     """The comparison on matched arrays: each spot's bounding box and its
     box's, with resolution, the crossing time's proxy, the spot's summed
     intensity and its centroid less its prediction."""
-    before, after, side = overruns(spot_bbox, box_bbox)
-    spot_depth = (spot_bbox[:, 5] - spot_bbox[:, 4]).astype(float)
-    box_depth = (box_bbox[:, 5] - box_bbox[:, 4]).astype(float)
+    # A spot deeper than twice its box is likely not one spot -- neighbours
+    # merged by spot finding, or a streak -- and would read as a long
+    # overrun: set aside and counted (Graeme's case 3, 29 November: mean
+    # overruns of hundreds of frames from a few such).
+    spot_depth_all = (spot_bbox[:, 5] - spot_bbox[:, 4]).astype(float)
+    box_depth_all = (box_bbox[:, 5] - box_bbox[:, 4]).astype(float)
+    single = spot_depth_all <= 2.0 * box_depth_all
     if dz is None:
         dz = np.full(len(d), np.nan)
-    r = Result(matched=len(d))
+    spot_bbox, box_bbox = spot_bbox[single], box_bbox[single]
+    d, t, strength, dz = d[single], t[single], strength[single], dz[single]
+    before, after, side = overruns(spot_bbox, box_bbox)
+    spot_depth = spot_depth_all[single]
+    box_depth = box_depth_all[single]
+    r = Result(matched=int(single.sum()), overlong=int((~single).sum()))
     r.overall = _bin("all", before, after, side, spot_depth, box_depth, t, dz)
 
     def split(values, labeller):
@@ -204,7 +214,7 @@ def report(r):
     def row(b):
         return (
             f"  {b.label:<24s} {b.n:7d} {100 * b.frac_before:7.1f} "
-            f"{b.mean_before:6.2f} {100 * b.frac_after:7.1f} {b.mean_after:6.2f} "
+            f"{b.frames_before:6.1f} {100 * b.frac_after:7.1f} {b.frames_after:6.1f} "
             f"{100 * b.frac_side:6.1f} {b.spot_depth:6.1f} {b.box_depth:6.1f} "
             f"{b.dz:+7.3f}"
         )
@@ -219,9 +229,16 @@ def report(r):
     )
     lines = [
         "Integration's boxes against the indexed strong spots",
-        f"{r.matched} spots matched to their reflections{unmatched}.",
+        f"{r.matched} spots matched to their reflections{unmatched}"
+        + (
+            f"; {r.overlong} set aside, deeper than twice their box (merged or "
+            "streaked, likely not one spot)"
+            if r.overlong
+            else ""
+        )
+        + ".",
         "%before, %after: spots beginning before their box, ending after it, with "
-        "the mean frames by which; %side: spots passing it on the detector; spot, "
+        "the median frames by which; %side: spots passing it on the detector; spot, "
         "box: median frames each spans; dz: median spot centroid less its "
         "prediction, in frames (negative, early).",
         "",
