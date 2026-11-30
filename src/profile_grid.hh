@@ -84,6 +84,23 @@ void add_to_grid(const Experiment &e, const Shoebox &box, const Vec3 &s1,
                  double phi_calculated, ProfileGrid *grid,
                  std::int32_t subdivisions = 5, bool recentre = false);
 
+//: One pixel, or one subdivision of one, of a spot in its reflection's
+//: Kabsch frame (mxi grid --points, for mxi-kabsch): eps1 and eps2 at its
+//: centre and its image's eps3 range as a centre and a width, degrees; its
+//: counts less background, signed, shared among the subdivisions; and its
+//: mask (DIALS' bits, shoebox_mask). As add_to_grid transforms them, but kept
+//: as points, so that a viewer can rescale and rebin them as it likes
+//: (Graeme, 29 November: the strong spots seen in Kabsch space).
+struct KabschPoint {
+  float e1 = 0.0f, e2 = 0.0f, e3 = 0.0f, e3_width = 0.0f, counts = 0.0f;
+  std::uint8_t mask = 0;
+};
+//: Every valid pixel of the box marked foreground or background -- a strong
+//: spot's signal pixels, an integrated box's whole -- in its frame.
+std::vector<KabschPoint> kabsch_points(const Experiment &e, const Shoebox &box,
+                                       const Vec3 &s1, double phi_calculated,
+                                       std::int32_t subdivisions);
+
 //: Counts-weighted second moments of one spot's density in the Kabsch frame,
 //: about its own centroid there.
 //:

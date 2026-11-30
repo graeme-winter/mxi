@@ -331,6 +331,10 @@ target_compile_options(mxi_split PRIVATE ${MXI_WARNINGS})
 configure_file(python/src/mxi_view.py ${CMAKE_CURRENT_BINARY_DIR}/mxi-view @ONLY
   FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ
   GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+# mxi-kabsch, the spots in Kabsch space (mxi_ui/kabsch.py): as mxi-view.
+configure_file(python/src/mxi_kabsch.py ${CMAKE_CURRENT_BINARY_DIR}/mxi-kabsch @ONLY
+  FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ
+  GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
 configure_file(python/src/mxi_tools.py ${CMAKE_CURRENT_BINARY_DIR}/mxi_tools.py
   COPYONLY)
 # mxi-ui, the interface (python/src/mxi_ui, docs/ui.md): the package copied

@@ -891,6 +891,10 @@ usage: mxi grid [options] EXPT REFL
                     blurs an aggregate by about root two
   --subdivisions S  split each pixel S ways per axis; 1 to see the
                     undersampling raw (5)
+  --points FILE     instead, write the chosen spots' pixels in their
+                    Kabsch frames as points, for mxi-kabsch to view
+                    (subdivisions 1 unless given)
+  --max-spots N     with --points, a sample of N spots (20000; 0 all)
   --sigma-b B --sigma-m M   use these instead of estimating
   --timing          where the time goes
 ```

@@ -889,3 +889,44 @@ TEST(heavy_tails_show_beyond_three_widths_and_a_gaussian_does_not) {
                    "a Gaussian: as much beyond three widths as it should");
   }
 }
+
+TEST(a_spots_pixels_become_points_in_its_kabsch_frame) {
+  // mxi grid --points, for mxi-kabsch (Graeme, 29 November): every pixel
+  // marked foreground or background, its counts less background shared among
+  // its subdivisions, its image's eps3 range zeta times the image's width.
+  mxi::Experiment e = mxi::simple_experiment(200.0);
+  e.scan.osc_width = 0.05;
+  const mxi::Vec3 s1 =
+      mxi::ray_through(e, 620.5, 540.5) * (1.0 / e.beam.wavelength);
+  mxi::Shoebox box;
+  box.panel = 0;
+  const std::int32_t bbox[6] = {620, 622, 540, 541, 20, 22};
+  std::copy(bbox, bbox + 6, box.bbox);
+  using mxi::shoebox_mask::kBackground;
+  using mxi::shoebox_mask::kForeground;
+  using mxi::shoebox_mask::kValid;
+  // Image 20: a foreground pixel and a background one; image 21: a pixel
+  // that is not valid and one marked neither, both left out.
+  box.data = {100.0f, 3.0f, 50.0f, 7.0f};
+  box.background = {1.0f, 1.0f, 0.0f, 0.0f};
+  box.mask = {kValid | kForeground, kValid | kBackground, kForeground, kValid};
+  const double phi = mxi::Scan::radians(e.scan.osc_start) +
+                     20.5 * mxi::Scan::radians(e.scan.osc_width);
+  const std::vector<mxi::KabschPoint> one =
+      mxi::kabsch_points(e, box, s1, phi, 1);
+  check::is_true(one.size() == 2, "the two valid, classed pixels");
+  check::close(one[0].counts, 99.0, 1e-5, "counts less background");
+  check::close(one[1].counts, 2.0, 1e-5, "and the background pixel's, signed");
+  const mxi::KabschFrame frame = mxi::kabsch_frame(e, s1);
+  check::close(one[0].e3_width, std::fabs(frame.zeta) * 0.05, 1e-5,
+               "eps3's range: zeta times the image's width");
+  check::close(one[0].e3, 0.0, 1e-5, "the image centred on the prediction");
+  check::close(one[0].e1, 0.0, 2e-3, "the spot's own pixel near zero");
+  const std::vector<mxi::KabschPoint> five =
+      mxi::kabsch_points(e, box, s1, phi, 5);
+  double total = 0.0;
+  for (const mxi::KabschPoint &p : five)
+    total += p.counts;
+  check::is_true(five.size() == 50, "five by five subdivisions a pixel");
+  check::close(total, 101.0, 1e-3, "the counts conserved");
+}

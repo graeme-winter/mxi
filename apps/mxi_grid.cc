@@ -12,11 +12,16 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <mutex>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include <hdf5.h>
+
 #include "../src/expt.hh"
+#include "../src/hdf5_handle.hh"
 #include "../src/refl.hh"
 #include "args.hh"
 #include "log_mirror.hh"
@@ -50,6 +55,10 @@ void usage(const char *program) {
       "                    blurs an aggregate by about root two\n"
       "  --subdivisions S  split each pixel S ways per axis; 1 to see the\n"
       "                    undersampling raw (5)\n"
+      "  --points FILE     instead, write the chosen spots' pixels in their\n"
+      "                    Kabsch frames as points, for mxi-kabsch to view\n"
+      "                    (subdivisions 1 unless given)\n"
+      "  --max-spots N     with --points, a sample of N spots (20000; 0 all)\n"
       "  --sigma-b B --sigma-m M   use these instead of estimating\n"
       "  --timing          where the time goes\n",
       program);
@@ -57,12 +66,195 @@ void usage(const char *program) {
 
 } // namespace
 
+// mxi grid --points (Graeme, 29 November): the chosen spots' pixels in their
+// Kabsch frames, as points for mxi-kabsch, the viewer, to rescale and rebin.
+// HDF5: /points (spot, e1, e2, e3, e3_width, counts, mask) and /spots (one
+// row a spot: its table row, d, zeta, tan theta, panel, its observed pixel
+// and image, its predicted phi, its strength -- foreground counts less
+// background -- its counts-weighted centroid in the frame, and where its
+// points start and how many), sigma_D, sigma_M and the rest as attributes.
+int write_points(const std::string &path, const Experiment &e,
+                 const Table &reflections, const std::vector<Shoebox> &boxes,
+                 const std::vector<std::size_t> &chosen, double sigma_b,
+                 double sigma_m, std::int32_t subdivisions,
+                 std::size_t max_spots, const std::string &source) {
+  std::vector<std::size_t> rows = chosen;
+  if (max_spots > 0 && rows.size() > max_spots) {
+    std::vector<std::size_t> sample;
+    for (std::size_t k = 0; k < max_spots; ++k)
+      sample.push_back(rows[k * rows.size() / max_spots]);
+    rows.swap(sample);
+  }
+  const Column &s = reflections.at("s1");
+  const Column &cal = reflections.at("xyzcal.mm");
+  const bool has_obs = reflections.has("xyzobs.px.value");
+  const Vec3 s0 = e.beam.s0();
+  std::vector<std::int32_t> p_spot;
+  std::vector<float> p_e1, p_e2, p_e3, p_w, p_c;
+  std::vector<std::uint8_t> p_mask;
+  std::vector<std::int64_t> s_row, s_first, s_count;
+  std::vector<std::int32_t> s_panel;
+  std::vector<double> s_d, s_zeta, s_tan, s_x, s_y, s_z, s_phi, s_strength,
+      s_c1, s_c2, s_c3;
+  bool any_background = false;
+  for (const std::size_t i : rows) {
+    const Vec3 s1{s.real(i, 0), s.real(i, 1), s.real(i, 2)};
+    const std::vector<KabschPoint> points =
+        kabsch_points(e, boxes[i], s1, cal.real(i, 2), subdivisions);
+    if (points.empty())
+      continue;
+    double w = 0.0, c1 = 0.0, c2 = 0.0, c3 = 0.0;
+    for (const KabschPoint &q : points) {
+      if ((q.mask & shoebox_mask::kForeground) == 0 || !(q.counts > 0.0f))
+        continue;
+      w += q.counts;
+      c1 += q.counts * q.e1;
+      c2 += q.counts * q.e2;
+      c3 += q.counts * q.e3;
+    }
+    if (!(w > 0.0))
+      continue;
+    const std::int32_t spot = static_cast<std::int32_t>(s_row.size());
+    s_first.push_back(static_cast<std::int64_t>(p_spot.size()));
+    s_count.push_back(static_cast<std::int64_t>(points.size()));
+    for (const KabschPoint &q : points) {
+      p_spot.push_back(spot);
+      p_e1.push_back(q.e1);
+      p_e2.push_back(q.e2);
+      p_e3.push_back(q.e3);
+      p_w.push_back(q.e3_width);
+      p_c.push_back(q.counts);
+      p_mask.push_back(q.mask);
+    }
+    for (std::int32_t k = 0;
+         k < boxes[i].nz() * boxes[i].ny() * boxes[i].nx() && !any_background &&
+         !boxes[i].background.empty();
+         ++k)
+      any_background = boxes[i].background[static_cast<std::size_t>(k)] != 0.0f;
+    const double cos2t = s1.normalized().dot(s0.normalized());
+    s_row.push_back(static_cast<std::int64_t>(i));
+    s_d.push_back(1.0 / (s1 - s0).norm());
+    s_zeta.push_back(compute_zeta(e, s1));
+    s_tan.push_back(
+        std::tan(0.5 * std::acos(std::fmax(-1.0, std::fmin(1.0, cos2t)))));
+    s_panel.push_back(boxes[i].panel);
+    s_x.push_back(has_obs ? reflections.at("xyzobs.px.value").real(i, 0) : 0.0);
+    s_y.push_back(has_obs ? reflections.at("xyzobs.px.value").real(i, 1) : 0.0);
+    s_z.push_back(has_obs ? reflections.at("xyzobs.px.value").real(i, 2) : 0.0);
+    s_phi.push_back(Scan::degrees(cal.real(i, 2)));
+    s_strength.push_back(w);
+    s_c1.push_back(c1 / w);
+    s_c2.push_back(c2 / w);
+    s_c3.push_back(c3 / w);
+  }
+  if (s_row.empty()) {
+    mxi::eprint("mxi grid --points: no spot with counts to write\n");
+    return 1;
+  }
+  std::lock_guard<std::recursive_mutex> lock(hdf5_mutex());
+  const hid_t file =
+      H5Fcreate(path.c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, H5P_DEFAULT);
+  if (file < 0) {
+    mxi::eprint("mxi grid --points: cannot write %s\n", path.c_str());
+    return 1;
+  }
+  const bool deflate = H5Zfilter_avail(H5Z_FILTER_DEFLATE) > 0;
+  const auto column = [&](hid_t group, const char *name, const void *data,
+                          std::size_t n, hid_t type) {
+    const hsize_t dims[1] = {static_cast<hsize_t>(n)};
+    const hid_t space = H5Screate_simple(1, dims, nullptr);
+    const hid_t plist = H5Pcreate(H5P_DATASET_CREATE);
+    if (n > 0) {
+      const hsize_t chunk[1] = {std::min<hsize_t>(dims[0], 1 << 18)};
+      H5Pset_chunk(plist, 1, chunk);
+      if (deflate) {
+        H5Pset_shuffle(plist);
+        H5Pset_deflate(plist, 1);
+      }
+    }
+    const hid_t set =
+        H5Dcreate2(group, name, type, space, H5P_DEFAULT, plist, H5P_DEFAULT);
+    if (n > 0)
+      H5Dwrite(set, type, H5S_ALL, H5S_ALL, H5P_DEFAULT, data);
+    H5Dclose(set);
+    H5Pclose(plist);
+    H5Sclose(space);
+  };
+  const auto attribute = [&](const char *name, double value) {
+    const hid_t space = H5Screate(H5S_SCALAR);
+    const hid_t a = H5Acreate2(file, name, H5T_NATIVE_DOUBLE, space,
+                               H5P_DEFAULT, H5P_DEFAULT);
+    H5Awrite(a, H5T_NATIVE_DOUBLE, &value);
+    H5Aclose(a);
+    H5Sclose(space);
+  };
+  const auto text = [&](const char *name, const std::string &value) {
+    const hid_t type = H5Tcopy(H5T_C_S1);
+    H5Tset_size(type, std::max<std::size_t>(1, value.size()));
+    const hid_t space = H5Screate(H5S_SCALAR);
+    const hid_t a =
+        H5Acreate2(file, name, type, space, H5P_DEFAULT, H5P_DEFAULT);
+    H5Awrite(a, type, value.c_str());
+    H5Aclose(a);
+    H5Sclose(space);
+    H5Tclose(type);
+  };
+  const hid_t points =
+      H5Gcreate2(file, "points", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  const std::size_t np = p_spot.size();
+  column(points, "spot", p_spot.data(), np, H5T_NATIVE_INT32);
+  column(points, "e1", p_e1.data(), np, H5T_NATIVE_FLOAT);
+  column(points, "e2", p_e2.data(), np, H5T_NATIVE_FLOAT);
+  column(points, "e3", p_e3.data(), np, H5T_NATIVE_FLOAT);
+  column(points, "e3_width", p_w.data(), np, H5T_NATIVE_FLOAT);
+  column(points, "counts", p_c.data(), np, H5T_NATIVE_FLOAT);
+  column(points, "mask", p_mask.data(), np, H5T_NATIVE_UINT8);
+  H5Gclose(points);
+  const hid_t spots =
+      H5Gcreate2(file, "spots", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT);
+  const std::size_t ns = s_row.size();
+  column(spots, "row", s_row.data(), ns, H5T_NATIVE_INT64);
+  column(spots, "first", s_first.data(), ns, H5T_NATIVE_INT64);
+  column(spots, "count", s_count.data(), ns, H5T_NATIVE_INT64);
+  column(spots, "panel", s_panel.data(), ns, H5T_NATIVE_INT32);
+  for (const auto &[name, v] :
+       std::vector<std::pair<const char *, const std::vector<double> *>>{
+           {"d", &s_d},
+           {"zeta", &s_zeta},
+           {"tan_theta", &s_tan},
+           {"x", &s_x},
+           {"y", &s_y},
+           {"z", &s_z},
+           {"phi", &s_phi},
+           {"strength", &s_strength},
+           {"centroid_e1", &s_c1},
+           {"centroid_e2", &s_c2},
+           {"centroid_e3", &s_c3}})
+    column(spots, name, v->data(), ns, H5T_NATIVE_DOUBLE);
+  H5Gclose(spots);
+  attribute("sigma_d", sigma_b);
+  attribute("sigma_m", sigma_m);
+  attribute("osc_width", e.scan.osc_width);
+  attribute("wavelength", e.beam.wavelength);
+  attribute("subdivisions", static_cast<double>(subdivisions));
+  attribute("background_subtracted", any_background ? 1.0 : 0.0);
+  text("source", source);
+  text("creator", "mxi_grid");
+  H5Fclose(file);
+  mxi::print("Wrote %zu spots, %zu points, to %s%s\n", ns, np, path.c_str(),
+             any_background ? ""
+                            : " -- WITHOUT background: no box carried one "
+                              "(mxi find --subtract-background keeps it)");
+  return 0;
+}
+
 int run_grid(int argc, char **argv) {
   const std::set<std::string> known = {
       "--timing",       "--out",        "--n",
       "--half-width",   "--neighbours", "--spots",
       "--subdivisions", "--sigma-b",    "--sigma-m",
-      "--map",          "--recentre"};
+      "--map",          "--recentre",   "--points",
+      "--max-spots"};
   // Not every known option takes a value: passing one set as both made
   // --recentre demand an argument.
   std::set<std::string> takes_value = known;
@@ -110,13 +302,21 @@ int run_grid(int argc, char **argv) {
     const bool has_flags = reflections.has("flags");
 
     // The same selection the profile model uses, so the picture is of the
-    // spots the sigmas were measured on and not of some other set.
+    // spots the sigmas were measured on and not of some other set -- or, where
+    // no row carries that flag, as in an integrated table, every reflection
+    // with a prediction.
+    bool any_refined = false;
+    for (std::size_t i = 0; has_flags && i < reflections.nrows; ++i)
+      any_refined = any_refined || (reflections.at("flags").integer(i) &
+                                    flag::kUsedInRefinement) != 0;
     std::vector<std::size_t> chosen;
     for (std::size_t i = 0; i < reflections.nrows && i < boxes.size(); ++i) {
-      if (has_flags &&
+      if (any_refined &&
           (reflections.at("flags").integer(i) & flag::kUsedInRefinement) == 0) {
         continue;
       }
+      if (boxes[i].nz() < 1 || boxes[i].mask.empty())
+        continue;
       const Vec3 beam{s.real(i, 0), s.real(i, 1), s.real(i, 2)};
       if (std::fabs(compute_zeta(e, beam)) < 0.05)
         continue;
@@ -154,6 +354,13 @@ int run_grid(int argc, char **argv) {
     }
     mxi::print("sigma_b %.6f  sigma_m %.6f  over %zu spots\n", sigma_b, sigma_m,
                chosen.size());
+    if (args.has("--points"))
+      return write_points(
+          args.value("--points", "points.h5"), e, reflections, boxes, chosen,
+          sigma_b, sigma_m,
+          static_cast<std::int32_t>(args.number("--subdivisions", 1)),
+          static_cast<std::size_t>(args.number("--max-spots", 20000)),
+          args.positional.empty() ? "" : args.positional.back());
 
     const std::int32_t n = static_cast<std::int32_t>(args.number("--n", 4));
     const double half = args.number("--half-width", 3.0);

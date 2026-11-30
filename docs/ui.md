@@ -222,3 +222,46 @@ through `mxi_tools`, as `mxi-view` does.
   only.
 - Moving or reshaping an untrusted region, as napari could: a region is
   deleted and drawn again (`docs/outstanding.md`, 85).
+
+## The spots in Kabsch space: mxi-kabsch
+
+```
+
+mxi grid refined.rflx --points points.h5   # the indexed spots' pixels as points
+
+mxi-kabsch points.h5
+
+```
+
+Graeme (29 November): what may be needed more than anything for the mosaicity
+problems is to look at the strong spots in Kabsch's frame, slices through e1, e2
+and e3, many scaled profiles summed. mxi grid --points writes each chosen spot's
+pixels -- those used in refinement, or in an integrated table every reflection
+with a prediction -- in its reflection's frame, by integration's own transform
+(kabsch_points, profile_grid.hh): eps1 and eps2 at each pixel's centre, its
+image's eps3 range, its counts less background, its mask; with each spot's
+resolution, zeta, tan theta, strength and centroid in the frame, and sigma_D and
+sigma_M. A strong table's spots carry their background only if found with mxi
+find --subtract-background; an integrated table's saved shoeboxes hold the whole
+box, foreground and background, uncut by the threshold. --max-spots samples them
+(20000), --subdivisions splits each pixel (1).
+
+mxi-kabsch sums the chosen spots into a cube, eps1 and eps2 binned at each point
+and eps3 spread over its image's range by overlap, as integration's reference
+profiles are built, and draws three orthogonal views -- sums along the axis left
+out, or the central plane -- and a profile along each axis with the single
+Gaussian's over it, each spot's convolved with its image's width as the data are
+and summed over the spots chosen. Raw in degrees, or scaled by sigma_D and
+sigma_M, where every spot should look the same if the model is right; eps3, or
+the rotation angle itself, eps3 / zeta, where a width fixed in rotation angle
+would show the same at every zeta; about each spot's prediction or its own
+centroid; each spot to one or by its counts; foreground only, or the background
+too; linear or log, the log what shows the tails. The spots chosen by
+resolution, crossing time 1/|zeta| and strength, each a pair of sliders on its
+quantiles; or one spot at a time.
+
+On insulin's thresholded spot-finding pixels the summed profiles lie well inside
+the single Gaussian's -- 0.018 degrees on the detector against sigma_D's 0.027,
+0.069 in eps3 against 0.131 for the sigma_M mxi grid estimates (the basic
+estimator, strength-weighted) -- and on a log scale the e1-e3 view shows a
+cross, the e3 profile shoulders.

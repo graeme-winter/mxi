@@ -7,6 +7,11 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 ## Unreleased -- since 1.3.4
 
 **New**
+- mxi-kabsch, and mxi grid --points: the indexed spots' pixels in their
+  reflections' Kabsch frames, summed into three orthogonal views and a profile
+  along each axis with the model's over them -- raw or scaled, eps3 or the
+  rotation angle, about predictions or centroids, the spots chosen by
+  resolution, crossing time and strength, or one at a time (docs/ui.md).
 - mxi-view --pixels, and a Pixels box in the viewer: where a file keeps its
   shoeboxes (spot finding's, or integration's with --save-shoeboxes), each
   box's pixels by class tinted over the image -- foreground or signal,

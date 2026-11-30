@@ -33,6 +33,69 @@ ProfileGrid make_grid(std::int32_t n, double sigma_d, double sigma_m,
   return grid;
 }
 
+std::vector<KabschPoint> kabsch_points(const Experiment &e, const Shoebox &box,
+                                       const Vec3 &s1, double phi_calculated,
+                                       std::int32_t subdivisions) {
+  std::vector<KabschPoint> out;
+  if (subdivisions < 1 || box.panel < 0 ||
+      static_cast<std::size_t>(box.panel) >= e.detector.size())
+    return out;
+  const Panel &p = e.detector[static_cast<std::size_t>(box.panel)];
+  const KabschFrame frame = kabsch_frame(e, s1);
+  if (!frame.valid)
+    return out;
+  const double width = Scan::radians(e.scan.osc_width);
+  const double share = 1.0 / static_cast<double>(subdivisions * subdivisions);
+  const std::uint8_t wanted =
+      shoebox_mask::kForeground | shoebox_mask::kBackground;
+  for (std::int32_t z = 0; z < box.nz(); ++z) {
+    // The image's angular range as an eps3 range, its ends sorted: eps3 runs
+    // backwards in phi where zeta is negative.
+    const double image = static_cast<double>(box.bbox[4] + z);
+    const double phi_low =
+        Scan::radians(e.scan.osc_start) +
+        (image - static_cast<double>(e.scan.z_offset)) * width;
+    double low = Scan::degrees(frame.e3_zeta * (phi_low - phi_calculated));
+    double high =
+        Scan::degrees(frame.e3_zeta * (phi_low + width - phi_calculated));
+    if (low > high)
+      std::swap(low, high);
+    for (std::int32_t y = 0; y < box.ny(); ++y) {
+      for (std::int32_t x = 0; x < box.nx(); ++x) {
+        const std::size_t at = box.at(x, y, z);
+        const std::uint8_t mask = box.mask[at];
+        if ((mask & shoebox_mask::kValid) == 0 || (mask & wanted) == 0)
+          continue;
+        const double count =
+            static_cast<double>(box.data[at]) -
+            (box.background.empty() ? 0.0
+                                    : static_cast<double>(box.background[at]));
+        for (std::int32_t sy = 0; sy < subdivisions; ++sy) {
+          for (std::int32_t sx = 0; sx < subdivisions; ++sx) {
+            const double px = static_cast<double>(box.bbox[0] + x) +
+                              (static_cast<double>(sx) + 0.5) /
+                                  static_cast<double>(subdivisions);
+            const double py = static_cast<double>(box.bbox[2] + y) +
+                              (static_cast<double>(sy) + 0.5) /
+                                  static_cast<double>(subdivisions);
+            const Epsilon eps =
+                epsilon_of(e, frame, p, px, py, phi_low, phi_calculated);
+            KabschPoint point;
+            point.e1 = static_cast<float>(eps.e1);
+            point.e2 = static_cast<float>(eps.e2);
+            point.e3 = static_cast<float>(0.5 * (low + high));
+            point.e3_width = static_cast<float>(high - low);
+            point.counts = static_cast<float>(count * share);
+            point.mask = mask;
+            out.push_back(point);
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
 void add_to_grid(const Experiment &e, const Shoebox &box, const Vec3 &s1,
                  double phi_calculated, ProfileGrid *grid,
                  std::int32_t subdivisions, bool recentre) {

@@ -53,10 +53,11 @@ fixtures = ["h5py>=3.6"]
 [project.scripts]
 mxeq = "mxeq.cli:main"
 mxi-view = "mxi_view:main"
+mxi-kabsch = "mxi_kabsch:main"
 mxi-ui = "mxi_ui.app:main"
 
 [tool.setuptools]
-py-modules = ["mxi_tools", "mxi_view"]
+py-modules = ["mxi_tools", "mxi_view", "mxi_kabsch"]
 package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
