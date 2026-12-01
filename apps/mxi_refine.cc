@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -16,6 +17,7 @@
 #include "../src/refl.hh"
 #include "../src/shoebox.hh"
 #include "args.hh"
+#include "cell_constraint.hh"
 #include "combine.hh"
 #include "log_mirror.hh"
 #include "output.hh"
@@ -23,6 +25,7 @@
 #include "processing.hh"
 #include "refine.hh"
 #include "rflx.hh"
+#include "symmetry.hh"
 #include "timing.hh"
 #include "views.hh"
 #include <algorithm>
@@ -66,6 +69,14 @@ void usage() {
       "                    reflections hold a point it is theirs, where they "
       "do\n"
       "                    not the crystal stays static (1e6; 0 for none)\n"
+      "  --space-group NAME  the crystal refined constrained to this group,\n"
+      "                    \"I 21 3\" or \"199\": reindexed into its\n"
+      "                    reference setting if it is not in it, its cell\n"
+      "                    fitted in the parameters the group leaves free --\n"
+      "                    one for cubic, two for tetragonal or hexagonal,\n"
+      "                    three orthorhombic, four monoclinic -- at every\n"
+      "                    scan point; P1 for none. By default the crystal's\n"
+      "                    own group, as indexing or symmetry left it\n"
       "  --static          a crystal that does not move: one A for the scan\n"
       "  --unit-weights    ignore the centroid variances\n"
       "  --strong-only     build the model from the stronger half only\n"
@@ -174,6 +185,94 @@ void print_residuals(const mxi::Table &t,
 
 // The default weight of --crystal-restraint.
 constexpr double kCrystalRestraint = 1e6;
+
+// mxi refine --space-group: each crystal taken to the group's reference
+// setting, unless it is in it already -- reindexed, its reflections with it,
+// its cell given the group's form -- for refinement constrained to it. Sweeps
+// of one crystal, in one basis, take one change of basis: the first's, where
+// it gives the next crystal the group's form too, so that a choice among
+// equally good settings is not made apart for each. P 1: nothing constrained.
+bool impose_group(const SpaceGroup &group, ExperimentList &experiments,
+                  Table &reflections, RefineOptions &options) {
+  if (group.number() == 1) {
+    for (Experiment &e : experiments)
+      if (e.crystal)
+        e.crystal->space_group_hall = group.hall();
+    mxi::print("Space group P 1: the crystal refined unconstrained\n");
+    return true;
+  }
+  std::optional<GroupSetting> previous;
+  std::string previous_hall;
+  for (std::size_t i = 0; i < experiments.size(); ++i) {
+    if (!experiments[i].crystal)
+      continue;
+    Crystal &x = *experiments[i].crystal;
+    if (same_group(x.space_group_hall, group.hall())) {
+      mxi::print("Experiment %zu in %s already\n", i, group.name().c_str());
+      continue;
+    }
+    std::optional<GroupSetting> setting;
+    if (previous && previous_hall == x.space_group_hall) {
+      Crystal trial = x;
+      trial.A_points.clear();
+      previous->cb.apply(trial);
+      // The first's setting gives this crystal the group's form as well:
+      // one basis, the same choice.
+      if (CellConstraint(group.rotations()).misfit(trial.A) < 0.01)
+        setting = previous;
+    }
+    if (!setting)
+      setting = group_setting(x, group);
+    if (!setting) {
+      const UnitCell c = x.cell();
+      mxi::eprint("mxi refine: experiment %zu's lattice, %.3f %.3f %.3f A, "
+                  "%.3f %.3f %.3f deg, has not the symmetry of %s within 5 "
+                  "deg\n",
+                  i, c.a, c.b, c.c, c.alpha, c.beta, c.gamma,
+                  group.name().c_str());
+      return false;
+    }
+    previous_hall = x.space_group_hall;
+    previous = setting;
+    reindex_experiment(experiments, reflections, i, setting->cb);
+    x.space_group_hall = group.hall();
+    regularise_cell(x, group);
+    mxi::print("Experiment %zu reindexed into %s by %s; its cell %.2f per "
+               "cent from the group's form before it was given it\n",
+               i, group.name().c_str(), setting->cb_text.c_str(),
+               100.0 * setting->misfit);
+  }
+  options.symmetry = true;
+  return true;
+}
+
+// What each crystal is constrained to, once a group.
+void say_constraints(const ExperimentList &experiments) {
+  std::set<std::string> said;
+  for (const Experiment &e : experiments) {
+    if (!e.crystal || !said.insert(e.crystal->space_group_hall).second)
+      continue;
+    std::vector<Rotation> rotations;
+    try {
+      rotations = rotations_of_hall(e.crystal->space_group_hall);
+    } catch (const std::exception &) {
+      continue;
+    }
+    const CellConstraint c(rotations);
+    if (!c.constrains())
+      continue;
+    std::string name = e.crystal->space_group_hall;
+    try {
+      name = SpaceGroup::from_hall(name).name();
+    } catch (const std::exception &) {
+    }
+    mxi::print("Constrained to %s: %zu cell parameter%s and 3 of orientation "
+               "a crystal, at every control point (--space-group P1 for "
+               "none)\n",
+               name.c_str(), c.cell_parameters(),
+               c.cell_parameters() == 1 ? "" : "s");
+  }
+}
 
 int run_refine(int argc, char **argv);
 
@@ -347,11 +446,12 @@ int run_refine(int argc, char **argv) {
                                        "--timing",
                                        "--joint",
                                        "--interval",
-                                       "--crystal-restraint"};
+                                       "--crystal-restraint",
+                                       "--space-group"};
   const std::set<std::string> takes_value = {
-      "--macrocycles", "--outlier-sigma", "-o",
-      "--output-expt", "--output-refl",   "--z-weight",
-      "--min-volume",  "--interval",      "--crystal-restraint"};
+      "--macrocycles",       "--outlier-sigma", "-o",           "--output-expt",
+      "--output-refl",       "--z-weight",      "--min-volume", "--interval",
+      "--crystal-restraint", "--space-group"};
   Arguments args =
       parse_arguments(argc, argv, known, takes_value, {"--scan-varying"});
   // One .rflx stands for the experiment list and the reflections
@@ -416,6 +516,28 @@ int run_refine(int argc, char **argv) {
   options.outlier_sigma = args.number("--outlier-sigma", 4.0);
   options.z_weight = args.number("--z-weight", 1.0);
   options.min_volume = args.number("--min-volume", 0.05);
+  // Each crystal constrained to its space group (graeme-winter/mxi#2): its
+  // own, as indexing or symmetry left it -- P 1 constrains nothing -- or the
+  // one asked for.
+  options.symmetry = true;
+  std::optional<SpaceGroup> asked_group;
+  if (args.has("--space-group")) {
+    try {
+      asked_group = SpaceGroup::from_name(args.value("--space-group", ""));
+    } catch (const std::exception &e) {
+      mxi::eprint("mxi refine: %s\n", e.what());
+      return 2;
+    }
+    if (!asked_group->reference_setting()) {
+      mxi::eprint("mxi refine: %s is not its group's reference setting, %s: "
+                  "give the group as the International Tables do\n",
+                  args.value("--space-group", "").c_str(),
+                  SpaceGroup::from_name(std::to_string((*asked_group).number()))
+                      .name()
+                      .c_str());
+      return 2;
+    }
+  }
   const bool conditional_depth = args.has("--conditional-depth");
   const rflx::Outputs out = rflx::outputs(args, "refined");
 
@@ -434,6 +556,10 @@ int run_refine(int argc, char **argv) {
     const Table crystal_less = crystal_less_rows(whole_table, views);
     Table reflections = lattice_rows(std::move(whole_table), views);
     t_read = now_wall() - t_read_start;
+    if (asked_group &&
+        !impose_group(*asked_group, experiments, reflections, options))
+      return 1;
+    say_constraints(experiments);
     // Scan-varying by default -- nearly every real crystal moves -- one control
     // point per 10 degrees of each sweep's own scan; static if asked, or on a
     // scan under 10 degrees, too little rotation to tell a moving crystal from
@@ -487,6 +613,9 @@ int run_refine(int argc, char **argv) {
     const TwoPassRefinement two =
         refine_in_two_passes(experiments, reflections, options, points_of,
                              !args.has("--detector-in-scan-varying"));
+    // A constrained scan-varying crystal as its samples, each of the group's
+    // form exactly, before anything reports or writes it.
+    sample_constrained_crystals(experiments);
     if (two.static_pass.n_used > 0) {
       mxi::print("\nScan-static: %zu parameters\n",
                  two.static_pass.n_parameters);
@@ -699,6 +828,17 @@ int run_refine(int argc, char **argv) {
                                         json::Value(result.rmsd_z)}));
     summary.set("scan_varying",
                 json::Value(two.varied ? std::int64_t{1} : std::int64_t{0}));
+    // The group the crystal was refined in, where it was constrained.
+    try {
+      if (!experiments.empty() && experiments[0].crystal) {
+        const std::string &hall = experiments[0].crystal->space_group_hall;
+        if (CellConstraint(rotations_of_hall(hall)).constrains())
+          summary.set("space_group",
+                      json::Value(SpaceGroup::from_hall(hall).name()));
+      }
+    } catch (const std::exception &) {
+      // A Hall symbol not understood: refined unconstrained, nothing to say.
+    }
     if (!over_scan.empty())
       summary.set("cell_over_scan", json::Value(std::move(over_scan)));
     summary.table(

@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <numbers>
 #include <string>
 
 #include <set>
@@ -26,6 +27,7 @@
 #include "refine.hh"
 #include "rflx.hh"
 #include "shoebox.hh"
+#include "symmetry.hh"
 #include "timing.hh"
 #include "views.hh"
 
@@ -51,9 +53,14 @@ void usage() {
       "                   needs --known-cell; for sparse or multi-lattice "
       "data\n"
       "  --grid-step DEG  its directions' spacing (1.15, dials.index's)\n"
-      "  --known-space-group NAME  the known cell's setting, by its lattice\n"
-      "                   letter (P by default): I213 for a 78 A body-centred "
-      "cube\n"
+      "  --space-group NAME  the space group the crystal is known to have,\n"
+      "                   \"I 21 3\", \"I213\" or \"199\", in its reference\n"
+      "                   setting: the crystal written in it, its cell\n"
+      "                   refined constrained to it, as dials.index\n"
+      "                   space_group=; with --known-cell, that cell in this\n"
+      "                   group's setting -- 78,78,78,90,90,90 and I213 for\n"
+      "                   a 78 A body-centred cube\n"
+      "  --known-space-group NAME  the same, by its older name\n"
       "  --grid N         FFT grid size, power of two (default: from d_min)\n"
       "  --timing         where the time went, by phase\n"
       "  --tolerance T    how far an index may fall from an integer (0.3)\n"
@@ -361,6 +368,7 @@ int run_index(int argc, char **argv) {
                                        "--grid",
                                        "--known-cell",
                                        "--known-space-group",
+                                       "--space-group",
                                        "--real-space-grid",
                                        "--grid-step",
                                        "--tolerance",
@@ -385,6 +393,7 @@ int run_index(int argc, char **argv) {
                                              "--max-cell",
                                              "--known-cell",
                                              "--known-space-group",
+                                             "--space-group",
                                              "--grid-step",
                                              "--grid",
                                              "--tolerance",
@@ -432,8 +441,61 @@ int run_index(int argc, char **argv) {
   set_verbose(options.verbose);
   options.d_min = args.number("--d-min", 0.0);
   options.max_cell = args.number("--max-cell", 0.0);
+  // The space group the crystal is known to have (graeme-winter/mxi#2):
+  // --space-group, or --known-space-group, its older name, which took only
+  // the group's centring, for --known-cell; a lattice letter alone, as that
+  // allowed, still names only the centring.
+  if (args.has("--space-group") && args.has("--known-space-group") &&
+      args.value("--space-group", "") !=
+          args.value("--known-space-group", "")) {
+    mxi::eprint("mxi index: --space-group %s and --known-space-group %s: one "
+                "group, by either name\n",
+                args.value("--space-group", "").c_str(),
+                args.value("--known-space-group", "").c_str());
+    return 2;
+  }
+  const std::string group_name = args.has("--space-group")
+                                     ? args.value("--space-group", "")
+                                     : args.value("--known-space-group", "");
+  char centring = 'P';
+  if (group_name.size() == 1) {
+    centring = static_cast<char>(
+        std::toupper(static_cast<unsigned char>(group_name[0])));
+    if (std::string("PIFCABR").find(centring) == std::string::npos) {
+      mxi::eprint("mxi index: %s: not a space group or a lattice's letter, "
+                  "P, I, F, C, A, B or R\n",
+                  group_name.c_str());
+      return 2;
+    }
+  } else if (!group_name.empty()) {
+    SpaceGroup group;
+    try {
+      group = SpaceGroup::from_name(group_name);
+    } catch (const std::exception &e) {
+      mxi::eprint("mxi index: %s\n", e.what());
+      return 2;
+    }
+    if (!group.reference_setting()) {
+      mxi::eprint(
+          "mxi index: %s is not its group's reference setting, %s: "
+          "give the group as the International Tables do, and the cell in that "
+          "setting\n",
+          group_name.c_str(),
+          SpaceGroup::from_name(std::to_string(group.number())).name().c_str());
+      return 2;
+    }
+    centring = centring_of_hall(group.hall());
+    if (centring == 'H')
+      centring = 'R';
+    if (group.number() > 1) {
+      options.space_group = group;
+      mxi::print("Space group %s: the crystal indexed in its setting and "
+                 "refined constrained to it\n",
+                 group.name().c_str());
+    }
+  }
   // A known cell to choose the basis by (dials.index unit_cell=): a,b,c,
-  // alpha,beta,gamma, in the setting of --known-space-group's centring.
+  // alpha,beta,gamma, in the setting of the space group's centring.
   if (args.has("--known-cell")) {
     KnownCell known;
     double v[6];
@@ -446,15 +508,40 @@ int run_index(int argc, char **argv) {
       return 2;
     }
     known.cell = {v[0], v[1], v[2], v[3], v[4], v[5]};
-    const std::string group = args.value("--known-space-group", "P1");
-    known.centring = group.empty() ? 'P'
-                                   : static_cast<char>(std::toupper(
-                                         static_cast<unsigned char>(group[0])));
-    if (std::string("PIFCABR").find(known.centring) == std::string::npos) {
-      mxi::eprint("mxi index: --known-space-group %s: a symbol starting "
-                  "with its lattice, P, I, F, C, A, B or R\n",
-                  group.c_str());
-      return 2;
+    known.centring = centring;
+    // The cell must have the group's form, or no setting of the group can
+    // match it: a cubic group and 78, 78, 80 A said, not searched for.
+    if (options.space_group) {
+      Crystal as_given;
+      const UnitCell &u = known.cell;
+      const double d = std::numbers::pi / 180.0;
+      const double cg = std::cos(u.gamma * d), sg = std::sin(u.gamma * d);
+      const double cy =
+          (std::cos(u.alpha * d) - std::cos(u.beta * d) * cg) / sg;
+      as_given = Crystal::from_real_space(
+          Vec3{u.a, 0.0, 0.0}, Vec3{u.b * cg, u.b * sg, 0.0},
+          Vec3{u.c * std::cos(u.beta * d), u.c * cy,
+               u.c * std::sqrt(std::fmax(
+                         0.0,
+                         1.0 - std::pow(std::cos(u.beta * d), 2) - cy * cy))});
+      Crystal regular = as_given;
+      regularise_cell(regular, *options.space_group);
+      const UnitCell r = regular.cell();
+      const double edge =
+          std::max({std::fabs(r.a / u.a - 1.0), std::fabs(r.b / u.b - 1.0),
+                    std::fabs(r.c / u.c - 1.0)});
+      const double angle =
+          std::max({std::fabs(r.alpha - u.alpha), std::fabs(r.beta - u.beta),
+                    std::fabs(r.gamma - u.gamma)});
+      if (edge > 1e-3 || angle > 0.1) {
+        mxi::eprint("mxi index: --known-cell %s does not have the form of %s, "
+                    "which would make it %.3f %.3f %.3f A, %.3f %.3f %.3f "
+                    "deg\n",
+                    args.value("--known-cell", "").c_str(),
+                    options.space_group->name().c_str(), r.a, r.b, r.c, r.alpha,
+                    r.beta, r.gamma);
+        return 2;
+      }
     }
     const UnitCell reduced = reduced_primitive(known);
     mxi::print("Known cell: %.3f %.3f %.3f A, %.3f %.3f %.3f deg (%c); "
@@ -615,10 +702,19 @@ int run_index(int argc, char **argv) {
             b.chosen ? "chosen" : "");
     }
     if (result.n_indexed == 0) {
-      if (options.known_cell && result.known_cell_share == 0.0)
+      if (result.symmetry_refused)
+        mxi::eprint("mxi index: the lattice found, %.3f %.3f %.3f A, %.3f "
+                    "%.3f %.3f deg reduced, has not the symmetry of %s within "
+                    "%.0f deg: check the group, or index without it.\n",
+                    result.reduced_cell.a, result.reduced_cell.b,
+                    result.reduced_cell.c, result.reduced_cell.alpha,
+                    result.reduced_cell.beta, result.reduced_cell.gamma,
+                    options.space_group->name().c_str(),
+                    options.space_group_max_delta);
+      else if (options.known_cell && result.known_cell_share == 0.0)
         mxi::eprint("mxi index: no candidate basis matches --known-cell "
                     "(within 10 per cent and 5 deg): check the cell and "
-                    "--known-space-group, or index without it.\n");
+                    "--space-group, or index without it.\n");
       else
         mxi::eprint("mxi index: no lattice found. Try --max-cell, or --d-min "
                     "to restrict the resolution range used.\n");
@@ -656,10 +752,29 @@ int run_index(int argc, char **argv) {
                  "of what the best basis does: the crystal's lattice is "
                  "probably not that cell\n",
                  100.0 * result.known_cell_share);
-    mxi::print(
-        "Unit cell: %.3f %.3f %.3f A, %.3f %.3f %.3f deg; volume %.0f A^3\n",
-        cell.a, cell.b, cell.c, cell.alpha, cell.beta, cell.gamma,
-        cell.volume());
+    // The group's setting: from which reduced cell, by which change of
+    // basis, and how far that cell was from the group's form before it was
+    // given it -- a large one is a lattice of lower symmetry made to fit.
+    if (result.setting) {
+      const GroupSetting &g = *result.setting;
+      mxi::print("In %s: the reduced cell %.3f %.3f %.3f A, %.3f %.3f %.3f "
+                 "deg taken to it by %s; its cell then %.2f per cent from the "
+                 "group's form\n",
+                 g.group.name().c_str(), result.reduced_cell.a,
+                 result.reduced_cell.b, result.reduced_cell.c,
+                 result.reduced_cell.alpha, result.reduced_cell.beta,
+                 result.reduced_cell.gamma, g.cb_text.c_str(),
+                 100.0 * g.misfit);
+      if (options.known_cell && g.from_known > 0.05)
+        mxi::print("WARNING: the cell in %s's setting is %.1f per cent from "
+                   "--known-cell\n",
+                   g.group.name().c_str(), 100.0 * g.from_known);
+    }
+    mxi::print("Unit cell: %.3f %.3f %.3f A, %.3f %.3f %.3f deg; volume "
+               "%.0f A^3%s%s\n",
+               cell.a, cell.b, cell.c, cell.alpha, cell.beta, cell.gamma,
+               cell.volume(), result.setting ? "; space group " : "",
+               result.setting ? result.setting->group.name().c_str() : "");
     say_geometry("after indexing", geometry_figures(given[0]),
                  geometry_figures(experiments[0]));
     // Each sweep's, when the last cycle refined them apart.
@@ -692,6 +807,11 @@ int run_index(int argc, char **argv) {
     summary.set("d_min", json::Value(result.d_min));
     summary.set("max_cell", json::Value(result.max_cell));
     summary.set("cell", cell_json(cell));
+    if (result.setting) {
+      summary.set("space_group", json::Value(result.setting->group.name()));
+      summary.set("change_of_basis", json::Value(result.setting->cb_text));
+      summary.set("reduced_cell", cell_json(result.reduced_cell));
+    }
     summary.set("volume", json::Value(cell.volume()));
     summary.set("geometry_given", to_json(geometry_figures(given[0])));
     summary.set("geometry", to_json(geometry_figures(experiments[0])));

@@ -137,8 +137,14 @@ usage: mxi index IMPORTED.expt STRONG.refl [options]
                    the known cell's edge lengths in every direction --
                    needs --known-cell; for sparse or multi-lattice data
   --grid-step DEG  its directions' spacing (1.15, dials.index's)
-  --known-space-group NAME  the known cell's setting, by its lattice
-                   letter (P by default): I213 for a 78 A body-centred cube
+  --space-group NAME  the space group the crystal is known to have,
+                   "I 21 3", "I213" or "199", in its reference
+                   setting: the crystal written in it, its cell
+                   refined constrained to it, as dials.index
+                   space_group=; with --known-cell, that cell in this
+                   group's setting -- 78,78,78,90,90,90 and I213 for
+                   a 78 A body-centred cube
+  --known-space-group NAME  the same, by its older name
   --grid N         FFT grid size, power of two (default: from d_min)
   --timing         where the time went, by phase
   --tolerance T    how far an index may fall from an integer (0.3)
@@ -206,6 +212,14 @@ usage: mxi refine INDEXED.expt INDEXED.refl [options]
                     prior of about 1/sqrt(W) of A's size: where the
                     reflections hold a point it is theirs, where they do
                     not the crystal stays static (1e6; 0 for none)
+  --space-group NAME  the crystal refined constrained to this group,
+                    "I 21 3" or "199": reindexed into its
+                    reference setting if it is not in it, its cell
+                    fitted in the parameters the group leaves free --
+                    one for cubic, two for tetragonal or hexagonal,
+                    three orthorhombic, four monoclinic -- at every
+                    scan point; P1 for none. By default the crystal's
+                    own group, as indexing or symmetry left it
   --static          a crystal that does not move: one A for the scan
   --unit-weights    ignore the centroid variances
   --strong-only     build the model from the stronger half only

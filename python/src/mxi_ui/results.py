@@ -137,6 +137,8 @@ LABELS = {
     "laue_group": "Laue group",
     "space_group": "Space group",
     "reindex": "Reindexed by",
+    "change_of_basis": "From the reduced cell by",
+    "reduced_cell": "Reduced cell",
     "observations": "Observations",
     "unique": "Unique",
     "outliers": "Outliers",

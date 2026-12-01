@@ -48,6 +48,9 @@ public:
   bool centric(const Miller &hkl) const;
   //: Whether the group has a centre of symmetry: every reflection centric.
   bool centrosymmetric() const;
+  //: Whether this is the group's reference setting, as the International
+  //: Tables give it: I 21 3, P 1 21 1, R 3 on hexagonal axes; not I 1 2 1.
+  bool reference_setting() const;
 
 private:
   struct Impl;
@@ -159,5 +162,48 @@ std::optional<Setting> reference_setting(const std::vector<Rotation> &rotations,
 //: those with a centre, mirrors and glides too.
 std::vector<SpaceGroup> space_groups_with_patterson(const SpaceGroup &patterson,
                                                     bool proper_only = true);
+
+//: The rotations of the group a Hall symbol describes, in the basis it
+//: describes them in -- an .expt's space_group_hall in whatever setting its
+//: crystal is in, tabulated or not; the identity first.
+std::vector<Rotation> rotations_of_hall(const std::string &hall);
+//: Whether two Hall symbols describe one group in one basis.
+bool same_group(const std::string &hall_a, const std::string &hall_b);
+//: The lattice centring of the group a Hall symbol describes: P, A, B, C, I,
+//: F, or R for a rhombohedral lattice on hexagonal axes.
+char centring_of_hall(const std::string &hall);
+//: The change of basis from a centred cell's conventional axes to a primitive
+//: cell of its lattice, as DIALS and mxi index take them: for I, -a+b+c over
+//: two, a-b+c over two, a+b-c over two; P the identity.
+ChangeOfBasis primitive_basis(char centring);
+
+//: A crystal's setting in a space group given (mxi index and mxi refine
+//: --space-group; graeme-winter/mxi#2): the change of basis from the
+//: crystal's, its cell after it, and how far that cell is from the group's
+//: form, by cell_difference to the group's average of it.
+struct GroupSetting {
+  ChangeOfBasis cb;
+  std::string cb_text; //: in DIALS' notation
+  SpaceGroup group;    //: as given, in its reference setting
+  UnitCell cell;       //: after cb, before it is made to have the group's form
+  double misfit = 0.0;
+  double from_known = 0.0; //: cell_difference to the known cell, if one
+};
+//: The change of basis taking a crystal to `group`'s reference setting: from
+//: the crystal's own setting (its space_group_hall: any centring, any group)
+//: to a primitive cell of its lattice, then of the lattice's symmetry within
+//: max_delta degrees of obliquity (Le Page), a subgroup whose Patterson group
+//: is `group`'s, to that group's reference setting (reference_setting). Of
+//: every such subgroup, and every permutation of the axes with signs that
+//: keeps the Patterson group, the setting whose cell is nearest `known`
+//: where a known cell is given -- its edges taken as given, so a P 2 2 21
+//: cell of 50, 60, 40 A puts the screw axis along the 40 -- and otherwise
+//: the reference setting of the subgroup whose cell fits it best. None if the
+//: lattice has no such symmetry within max_delta, or `group` is not in its
+//: reference setting.
+std::optional<GroupSetting> group_setting(const Crystal &crystal,
+                                          const SpaceGroup &group,
+                                          const UnitCell *known = nullptr,
+                                          double max_delta = 5.0);
 
 } // namespace mxi

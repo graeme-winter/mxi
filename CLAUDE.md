@@ -119,6 +119,15 @@ mxi-python, every Python tool. Not yet: untrusted regions in the viewer, and
 then retiring napari's mxi view (done: mxi view is mxi ui's viewer, which
 sums images and draws the regions). Screenshots under xvfb were how its layout
 faults were found; the tests now check what they showed.
+1 December, since 1.3.4: refinement in the space group (graeme-winter/mxi#2)
+-- `mxi index --space-group` (and `--known-space-group`, which had taken only
+the centring) indexes in the group's reference setting and refines
+constrained; `mxi refine` constrains each crystal to its recorded group, or to
+`--space-group`, reindexing into it (`src/cell_constraint.hh`, `group_setting`
+in `src/symmetry.cc`, docs/symmetry.md "Refinement in the group"). P 1 is
+refined bit for bit as before. On insulin the constrained RMSDs are higher than
+P 1's (0.50 against 0.30 px) and the cell the two-theta one: item 14 says what
+is still to measure.
 For a new session to pick up from. `docs/outstanding.md` is the list of open work; this section is what is in
 flight and how the work is done here. People follow this project: keep the
 README, `docs/review.md` and this handover true as things change.

@@ -3,16 +3,20 @@
 #include "parallel.hh"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <thread>
 
+#include "cell_constraint.hh"
 #include "derivatives.hh"
 #include "predict.hh"
+#include "symmetry.hh"
 
 namespace mxi {
 
@@ -732,6 +736,160 @@ double robust_spread(std::vector<double> values) {
 
 } // namespace
 
+namespace {
+
+// The constraint on a crystal's cell its space group makes, or none: P 1 and
+// P -1, or a group whose Hall symbol is not understood -- refined as nine
+// elements of A, as before.
+std::optional<CellConstraint> constraint_of(const Crystal &crystal) {
+  std::vector<Rotation> rotations;
+  try {
+    rotations = rotations_of_hall(crystal.space_group_hall);
+  } catch (const std::exception &) {
+    return std::nullopt;
+  }
+  CellConstraint c(rotations);
+  if (!c.constrains())
+    return std::nullopt;
+  return c;
+}
+
+// The crystals constrained to their groups (RefineOptions::symmetry), each
+// crystal block's -- its representative experiment's crystal -- and the
+// columns of the map from the parameters fitted to the nine elements of A of
+// each control point: T, n x m, block diagonal. An unconstrained parameter is
+// a column of one; a constrained control point's nine elements of A take
+// parameters() columns of dA/dp. The normal equations, summed in A as they
+// always were, become T^T N T and T^T b; the shift found is then made by
+// CellConstraint::moved, exactly, not through T.
+struct ConstrainedColumn {
+  std::size_t at = 0;    //: the first full parameter it maps to
+  std::size_t count = 1; //: how many: 1, or the 9 elements of A
+  std::array<double, 9> value{1, 0, 0, 0, 0, 0, 0, 0, 0};
+};
+struct Constraints {
+  std::vector<std::optional<CellConstraint>> of_block;
+  bool any = false;
+  //: Built each iteration at the models of the step's start.
+  std::vector<ConstrainedColumn> columns;
+  //: [block][control point]: the first column of its parameters.
+  std::vector<std::vector<std::size_t>> first;
+
+  void set(const ExperimentList &experiments, const Layout &layout,
+           bool symmetry) {
+    of_block.assign(layout.crystal_blocks, std::nullopt);
+    any = false;
+    if (!symmetry || !layout.crystal)
+      return;
+    for (std::size_t b = 0; b < layout.crystal_blocks; ++b) {
+      const std::size_t e = layout.shared_crystal ? 0 : b;
+      if (e < experiments.size() && experiments[e].crystal)
+        of_block[b] = constraint_of(*experiments[e].crystal);
+      any = any || of_block[b].has_value();
+    }
+  }
+
+  //: The experiment holding block b's crystal.
+  static std::size_t holder(const Layout &layout, std::size_t b) {
+    return layout.shared_crystal ? 0 : b;
+  }
+
+  void build(const ExperimentList &experiments, const Layout &layout) {
+    columns.clear();
+    first.assign(layout.crystal_blocks, {});
+    const std::size_t n = layout.size();
+    std::size_t p = 0;
+    while (p < n) {
+      if (p < layout.crystal_size()) {
+        const std::size_t b = static_cast<std::size_t>(
+            std::upper_bound(layout.start_of.begin(), layout.start_of.end(),
+                             p) -
+            layout.start_of.begin() - 1);
+        if (of_block[b]) {
+          const Crystal &x = *experiments[holder(layout, b)].crystal;
+          const std::size_t points = layout.points_of[b];
+          for (std::size_t c = 0; c < points; ++c) {
+            const Mat3 &A = points < 2 ? x.A : x.A_points[c];
+            first[b].push_back(columns.size());
+            for (const Mat3 &d : of_block[b]->derivatives(A)) {
+              ConstrainedColumn col;
+              col.at = layout.start_of[b] + 9 * c;
+              col.count = 9;
+              col.value = d.m;
+              columns.push_back(col);
+            }
+          }
+          p = layout.start_of[b + 1];
+          continue;
+        }
+      }
+      ConstrainedColumn col;
+      col.at = p;
+      columns.push_back(col);
+      ++p;
+    }
+  }
+
+  //: T^T N T and T^T b, N n x n and symmetric.
+  void reduce(const std::vector<double> &normal, const std::vector<double> &rhs,
+              std::size_t n, std::vector<double> *reduced_normal,
+              std::vector<double> *reduced_rhs) const {
+    const std::size_t m = columns.size();
+    std::vector<double> nt(n * m, 0.0); // N T, row major
+    for (std::size_t a = 0; a < n; ++a)
+      for (std::size_t beta = 0; beta < m; ++beta) {
+        const ConstrainedColumn &c = columns[beta];
+        double v = 0.0;
+        for (std::size_t i = 0; i < c.count; ++i)
+          v += normal[a * n + c.at + i] * c.value[i];
+        nt[a * m + beta] = v;
+      }
+    reduced_normal->assign(m * m, 0.0);
+    reduced_rhs->assign(m, 0.0);
+    for (std::size_t alpha = 0; alpha < m; ++alpha) {
+      const ConstrainedColumn &c = columns[alpha];
+      for (std::size_t i = 0; i < c.count; ++i)
+        (*reduced_rhs)[alpha] += c.value[i] * rhs[c.at + i];
+      for (std::size_t beta = 0; beta < m; ++beta) {
+        double v = 0.0;
+        for (std::size_t i = 0; i < c.count; ++i)
+          v += c.value[i] * nt[(c.at + i) * m + beta];
+        (*reduced_normal)[alpha * m + beta] = v;
+      }
+    }
+  }
+
+  //: The models moved by a step in the fitted parameters: the unconstrained
+  //: ones as apply() moves them, each constrained control point by moved().
+  void step(const ExperimentList &base, const Layout &layout,
+            const std::vector<double> &solution, ExperimentList *out) const {
+    std::vector<double> shift(layout.size(), 0.0);
+    for (std::size_t alpha = 0; alpha < columns.size(); ++alpha)
+      if (columns[alpha].count == 1)
+        shift[columns[alpha].at] = solution[alpha];
+    apply(base, layout, shift, out);
+    for (std::size_t i = 0; i < out->size(); ++i) {
+      Experiment &e = (*out)[i];
+      if (!e.crystal)
+        continue;
+      const std::size_t b = layout.shared_crystal ? 0 : i;
+      if (b >= of_block.size() || !of_block[b])
+        continue;
+      const Crystal &from = *base[i].crystal;
+      const std::size_t points = layout.points_of[b];
+      for (std::size_t c = 0; c < points; ++c) {
+        const double *p = &solution[first[b][c]];
+        if (points < 2)
+          e.crystal->A = of_block[b]->moved(from.A, p);
+        else
+          e.crystal->A_points[c] = of_block[b]->moved(from.A_points[c], p);
+      }
+    }
+  }
+};
+
+} // namespace
+
 RefineResult refine(ExperimentList &experiments, const Table &reflections,
                     const RefineOptions &options) {
   RefineResult result;
@@ -766,6 +924,24 @@ RefineResult refine(ExperimentList &experiments, const Table &reflections,
   }
 
   result.n_parameters = layout.size();
+
+  // Each crystal constrained to its group (options.symmetry): made to have
+  // the group's form before anything is seeded or tied to it, so that the
+  // constrained parameters start from a model they can describe.
+  Constraints constraints;
+  constraints.set(experiments, layout, options.symmetry);
+  if (constraints.any) {
+    for (std::size_t i = 0; i < experiments.size(); ++i) {
+      Experiment &e = experiments[i];
+      const std::size_t b = layout.shared_crystal ? 0 : i;
+      if (!e.crystal || b >= constraints.of_block.size() ||
+          !constraints.of_block[b])
+        continue;
+      e.crystal->A = constraints.of_block[b]->symmetrise(e.crystal->A);
+      for (Mat3 &a : e.crystal->A_points)
+        a = constraints.of_block[b]->symmetrise(a);
+    }
+  }
 
   // Seed the control points from the static matrix, so a scan-varying run
   // starts exactly where a static one would and can only improve on it.
@@ -806,6 +982,10 @@ RefineResult refine(ExperimentList &experiments, const Table &reflections,
   const std::size_t n = layout.size();
   if (n == 0)
     return result;
+  if (constraints.any) {
+    constraints.build(experiments, layout);
+    result.n_parameters = constraints.columns.size();
+  }
 
   // The tie of the scan-varying control points to the static crystal they
   // start from (options.crystal_restraint): each crystal block once, its
@@ -1014,16 +1194,29 @@ RefineResult refine(ExperimentList &experiments, const Table &reflections,
                            a.A.m[k]);
           }
 
+      // A crystal constrained to its group: the equations in the parameters
+      // fitted, T^T N T and T^T b, T at the models of this step's start.
+      // Without one, the equations as they were, untouched.
+      std::size_t m = n;
+      if (constraints.any) {
+        constraints.build(experiments, layout);
+        std::vector<double> reduced_normal, reduced_rhs;
+        constraints.reduce(normal, rhs, n, &reduced_normal, &reduced_rhs);
+        normal.swap(reduced_normal);
+        rhs.swap(reduced_rhs);
+        m = constraints.columns.size();
+      }
+
       g_normal_seconds += now_seconds() - t_normal;
 
       bool stepped = false;
       for (std::int32_t attempt = 0; attempt < 8; ++attempt) {
         const double t_solve = now_seconds();
         std::vector<double> damped = normal;
-        for (std::size_t a = 0; a < n; ++a)
-          damped[a * n + a] *= (1.0 + lambda);
+        for (std::size_t a = 0; a < m; ++a)
+          damped[a * m + a] *= (1.0 + lambda);
         std::vector<double> solution = rhs;
-        const bool solved = solve_spd(damped.data(), solution.data(), n);
+        const bool solved = solve_spd(damped.data(), solution.data(), m);
         g_solve_seconds += now_seconds() - t_solve;
         if (!solved) {
           lambda *= 10.0;
@@ -1036,7 +1229,10 @@ RefineResult refine(ExperimentList &experiments, const Table &reflections,
         // Each damping attempt evaluates the residual again, so this is the
         // cost of the line search rather than of the step.
         const double t_residual = now_seconds();
-        apply(experiments, layout, solution, &trial);
+        if (constraints.any)
+          constraints.step(experiments, layout, solution, &trial);
+        else
+          apply(experiments, layout, solution, &trial);
         std::vector<double> trial_residual;
         const double value =
             residuals_of(trial, observations, &trial_residual) +
@@ -1146,9 +1342,17 @@ RefineResult refine(ExperimentList &experiments, const Table &reflections,
   // middle of the scan. Otherwise `A` is whatever it was before the control
   // points moved, and every cell reported from it is stale -- which is how a
   // refinement comes to print a cell it does not believe.
-  for (Experiment &e : experiments) {
-    if (e.crystal && e.crystal->scan_varying())
+  for (std::size_t i = 0; i < experiments.size(); ++i) {
+    Experiment &e = experiments[i];
+    if (e.crystal && e.crystal->scan_varying()) {
       e.crystal->A = e.crystal->A_at(0.5);
+      // The spline's weighted sum of control points, each of the group's
+      // form, is not quite: the middle made to have it.
+      const std::size_t b = layout.shared_crystal ? 0 : i;
+      if (constraints.any && b < constraints.of_block.size() &&
+          constraints.of_block[b])
+        e.crystal->A = constraints.of_block[b]->symmetrise(e.crystal->A);
+    }
   }
 
   result.n_ill_conditioned = ill_conditioned;
@@ -1270,6 +1474,29 @@ JacobianComparison compare_jacobians(const ExperimentList &experiments,
       ++out.grossly_different;
   }
   return out;
+}
+
+void sample_constrained_crystals(ExperimentList &experiments) {
+  for (Experiment &e : experiments) {
+    if (!e.crystal || !e.crystal->scan_varying() ||
+        e.crystal->A_points_are_samples)
+      continue;
+    const std::optional<CellConstraint> c = constraint_of(*e.crystal);
+    if (!c)
+      continue;
+    const std::int64_t images = e.scan.num_images();
+    std::vector<Mat3> samples;
+    for (std::int64_t k = 0; k <= images; ++k) {
+      // As the writer places them: t exactly one at the scan's end.
+      const double t =
+          images > 0 ? static_cast<double>(k) / static_cast<double>(images)
+                     : 0.0;
+      samples.push_back(c->symmetrise(e.crystal->A_at(t)));
+    }
+    e.crystal->A_points = std::move(samples);
+    e.crystal->A_points_are_samples = true;
+    e.crystal->A = c->symmetrise(e.crystal->A);
+  }
 }
 
 void set_indexed_flags(Table &reflections) {

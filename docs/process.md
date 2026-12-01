@@ -58,7 +58,7 @@ flowchart LR
 | `-j N` | every step | `-j N` |
 | `--gpu` | find, integrate | `--gpu` |
 | `--cell a,b,c,α,β,γ` | index | `--known-cell` |
-| `--space-group NAME` | scale; and index where `--cell` is given | `--space-group`; `--known-space-group` (the known cell's setting, meaningless alone) |
+| `--space-group NAME` | scale; and index where `--cell` is given | `--space-group`; `--known-space-group` (the crystal indexed in the group and refined constrained to it, refinement after it too, since 1 December) |
 | `--no-joint` | index | `--no-joint`: several sweeps, each a crystal indexed on its own |
 | `--small-molecule` | symmetry | `--small-molecule`: every space group with the Patterson group, centrosymmetric too (docs/symmetry.md) |
 | `--d-min-auto` | scale | `--d-min-auto`: the resolution limit from CC½ |

@@ -25,7 +25,16 @@
 //   crystal   the nine elements of A. For a triclinic crystal that is exactly
 //             the degrees of freedom available -- three of orientation and six
 //             of cell -- so nothing is constrained and nothing is redundant.
-//             Imposing a Bravais setting is a separate job, done afterwards.
+//             A crystal constrained to its space group (RefineOptions::
+//             symmetry; graeme-winter/mxi#2) is fitted instead in three small
+//             rotations and the independent components of its reciprocal
+//             metric -- one for cubic up to four for monoclinic -- at each
+//             control point alike (src/cell_constraint.hh). The Jacobian and
+//             the normal equations stay in the nine elements of A, the
+//             analytical ones still checked against the finite differences
+//             there; the constrained parameters reach them through dA/dp,
+//             and each step is made exactly, so the cell keeps the group's
+//             form at every control point.
 //   detector  three for the panel origin, three for a small rotation of the
 //             panel about its own centre. The rotation is applied to the fast
 //             and slow axes rather than being accumulated into them, so the
@@ -68,6 +77,13 @@ struct RefineOptions {
   bool sample_offset = false;
   //: One crystal for every experiment, or one each.
   bool shared_crystal = true;
+  //: Each crystal constrained to its space group, Crystal::space_group_hall
+  //: in the crystal's own basis: its cell fitted in the components of G* the
+  //: group's rotations leave unchanged, at every scan-varying control point
+  //: too. Nothing changes for P 1 or P -1, which leave all six. Off for the
+  //: library's other callers (post-refinement); mxi refine and mxi index ask
+  //: for it.
+  bool symmetry = false;
   //: Control points in A across each scan. One or zero means a static
   //: crystal. A scan-varying model absorbs the orientation and cell drift a
   //: real goniometer and a real crystal produce over a sweep, and on
@@ -247,6 +263,14 @@ refine_in_two_passes(ExperimentList &experiments, const Table &reflections,
                      RefineOptions options,
                      const std::vector<std::size_t> &scan_points_of,
                      bool hold_detector = true);
+
+//: A crystal constrained to its group and refined scan-varying, written as
+//: its samples at the scan's N + 1 image boundaries -- as the writer would
+//: expand the spline anyway (src/expt.cc), and as integration reads them --
+//: each made to have the group's form exactly: the spline's weighted sum of
+//: control points that each have it is the group's to a part in a million,
+//: not exactly. Crystals in P 1, static or already samples are left alone.
+void sample_constrained_crystals(ExperimentList &experiments);
 
 // Write xyzcal.px and xyzcal.mm into the table from the current models, so the
 // result can be compared against DIALS' own predictions.

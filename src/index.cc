@@ -1302,6 +1302,27 @@ IndexResult index(ExperimentList &experiments, Table &reflections,
       break;
     result.crystal.A = trial;
   }
+  result.reduced_cell = result.crystal.cell();
+
+  // A space group given: the crystal in its setting, the group recorded, its
+  // cell made to have the group's form, before the indices are assigned --
+  // they are then the group's, centred lattices' absences and all -- and the
+  // macrocycles refine it constrained to the group (graeme-winter/mxi#2).
+  if (options.space_group) {
+    const std::optional<GroupSetting> setting =
+        group_setting(result.crystal, *options.space_group,
+                      options.known_cell ? &options.known_cell->cell : nullptr,
+                      options.space_group_max_delta);
+    if (!setting) {
+      result.symmetry_refused = true;
+      result.n_indexed = 0;
+      return result;
+    }
+    setting->cb.apply(result.crystal);
+    result.crystal.space_group_hall = options.space_group->hall();
+    regularise_cell(result.crystal, *options.space_group);
+    result.setting = setting;
+  }
 
   for (Experiment &e : experiments)
     e.crystal = result.crystal;
@@ -1418,6 +1439,8 @@ IndexResult index(ExperimentList &experiments, Table &reflections,
     const bool per_sweep = options.split_sweeps && experiments.size() > 1 &&
                            cycle + 1 == options.macrocycles;
     refinement.shared_crystal = !per_sweep;
+    // Constrained to the crystal's group, where one was given; P 1 as ever.
+    refinement.symmetry = true;
     const RefineResult r = refine(experiments, subset, refinement);
     result.timing.refine += now_seconds() - t_refine;
     if (r.n_used == 0)
@@ -1613,6 +1636,7 @@ LatticesResult index_lattices(const ExperimentList &sweep, Table &reflections,
   const bool has_panel = reflections.has("panel");
   RefineOptions refining;
   refining.shared_crystal = false; // each lattice its own
+  refining.symmetry = true;        // each to its group, if it has one
   for (std::int32_t cycle = 0; cycle < 3; ++cycle) {
     std::vector<Vec3> points(n);
     for (std::size_t i = 0; i < n; ++i) {

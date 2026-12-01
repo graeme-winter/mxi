@@ -44,6 +44,7 @@
 #include "geometry.hh"
 #include "refine.hh"
 #include "refl.hh"
+#include "symmetry.hh"
 
 namespace mxi {
 
@@ -127,6 +128,17 @@ struct IndexOptions {
   bool verbose = false;
   //: A cell to choose the basis by; none, the basis search's own choice.
   std::optional<KnownCell> known_cell;
+  //: A space group the crystal is known to have (mxi index --space-group;
+  //: graeme-winter/mxi#2), in its reference setting: the basis found taken
+  //: to that setting -- of the lattice's symmetry, the subgroup whose
+  //: Patterson group is the group's (group_setting, symmetry.hh), the one
+  //: nearest known_cell where one is given -- before the macrocycles, which
+  //: then refine the crystal constrained to it, as dials.index does with
+  //: known_symmetry. None, the crystal in P 1 as before.
+  std::optional<SpaceGroup> space_group;
+  //: The obliquity, in degrees, within which the lattice may have the
+  //: group's symmetry (Le Page): dials.index's 5.
+  double space_group_max_delta = 5.0;
   //: The real-space grid search for the candidate basis vectors, in place of
   //: the three-dimensional FFT (Gildea et al. 2014; dials.index
   //: method=real_space_grid_search): needs the known cell, whose edge lengths
@@ -177,6 +189,13 @@ struct IndexResult {
   //: the most any basis did -- well below one, the data's own lattice is not
   //: the cell given (mxi_index warns under a half). One without a known cell.
   double known_cell_share = 1.0;
+  //: With a space group: the setting the crystal was taken to, from the
+  //: reduced cell the basis search found; none, and nothing indexed, if the
+  //: lattice has no such symmetry (symmetry_refused).
+  std::optional<GroupSetting> setting;
+  bool symmetry_refused = false;
+  //: The reduced primitive cell before it was taken to the group's setting.
+  UnitCell reduced_cell;
   double fraction_indexed() const {
     return n_total
                ? static_cast<double>(n_indexed) / static_cast<double>(n_total)

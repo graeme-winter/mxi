@@ -188,6 +188,7 @@ add_library(mxi
   $<$<BOOL:${MXI_FFTW}>:src/fft_fftw.cc>
   src/index.cc
   src/refine.cc
+  src/cell_constraint.cc
   src/args.cc
   src/derivatives.cc
   src/shoebox.cc
@@ -548,6 +549,7 @@ add_executable(mxi_tests
   tests/test_index.cc
   tests/test_merge.cc
   tests/test_refine.cc
+  tests/test_cell_constraint.cc
   tests/test_args.cc
   tests/test_derivatives.cc
   tests/test_precision.cc

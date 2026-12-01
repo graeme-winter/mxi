@@ -100,7 +100,7 @@ STEPS = (
                 "--known-space-group",
                 "Known space group",
                 "text",
-                "the known cell's setting: P 21 21 21",
+                "indexed and refined in it: P 21 21 21",
             ),
             Option(
                 "--max-lattices",

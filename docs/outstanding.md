@@ -326,11 +326,22 @@ history on 20 October: four closed, nine rewritten to what is now true.
     0.19 -- measured before the scan-varying pass came to keep the static
     pass's outliers out (18 October), which on a small molecule brought RMSDs
     to DIALS's. To measure again on that sweep (review, 20 October).
-* **14.** **capability -- Refinement does not constrain the cell to the lattice's
-    symmetry**: 77.93 77.90 77.89 A after `mxi symmetry`, where DIALS reports
-    77.898. `mxi scale`'s cell from two-theta is constrained (cubic: 77.99264(4)
-    A on 36 crystals), as dials.two_theta_refine's; the crystal models carried
-    through refinement are not. `docs/symmetry.md`.
+* **14.** **capability, in part -- Refinement in the lattice's symmetry
+    without being told it.** Since 1 December (graeme-winter/mxi#2) a crystal
+    given a group -- `mxi index --space-group`, `mxi refine --space-group`, or
+    a file from `mxi symmetry` refined again -- is refined constrained to it
+    (`docs/symmetry.md`, "Refinement in the group"). Still open, as the issue
+    lists them: (c) a Bravais-lattice step before refinement, as
+    dials.refine_bravais_settings, so that `mxi process` refines in the
+    lattice chosen; (d) `mxi process` refining again after `mxi symmetry` and
+    integrating again. And to measure: on insulin (ins10_1) the constrained
+    static fit's RMSDs are 0.50, 0.43 px against P 1's 0.30, 0.24, its
+    distance 170.28 mm against 170.06 and its cell 77.996 A against the
+    two-theta 77.993 -- the P 1 cell's 0.08 per cent of anisotropy (DIALS's
+    P 1 cell has it too) taking up something else in the model. To compare
+    with dials.refine in I 2 3 on the same reflections, and with a planted
+    distance error on a simulated cubic sweep, before the default for
+    `mxi process` changes.
 * **15.** **correctness, untested -- Two conventions with no data to settle them**:
     the order of goniometer composition, and multi-panel detectors
     (`docs/conventions.md`). The third, a scan not beginning at image one, is

@@ -66,6 +66,10 @@ bool SpaceGroup::centrosymmetric() const {
   return impl_->ops.is_centrosymmetric();
 }
 
+bool SpaceGroup::reference_setting() const {
+  return impl_->group->is_reference_setting();
+}
+
 bool SpaceGroup::centric(const Miller &hkl) const {
   return impl_->ops.is_reflection_centric(hkl);
 }
@@ -754,6 +758,177 @@ void regularise_cell(Crystal &crystal, const SpaceGroup &group) {
   crystal.A = regularised(crystal.A, rotations);
   for (Mat3 &a : crystal.A_points)
     a = regularised(a, rotations);
+}
+
+std::vector<Rotation> rotations_of_hall(const std::string &hall) {
+  const gemmi::GroupOps ops = gemmi::symops_from_hall(hall.c_str());
+  std::vector<Rotation> out;
+  for (const gemmi::Op &op : ops.sym_ops)
+    out.push_back(from_gemmi(op.rot));
+  std::stable_partition(out.begin(), out.end(),
+                        [](const Rotation &r) { return r == kIdentity; });
+  return out;
+}
+
+bool same_group(const std::string &hall_a, const std::string &hall_b) {
+  return gemmi::symops_from_hall(hall_a.c_str())
+      .is_same_as(gemmi::symops_from_hall(hall_b.c_str()));
+}
+
+char centring_of_hall(const std::string &hall) {
+  return gemmi::symops_from_hall(hall.c_str()).find_centering();
+}
+
+ChangeOfBasis primitive_basis(char centring) {
+  switch (centring) {
+  case 'P':
+    return ChangeOfBasis::parse("a,b,c");
+  case 'I':
+    return ChangeOfBasis::parse(
+        "-1/2a+1/2b+1/2c,1/2a-1/2b+1/2c,1/2a+1/2b-1/2c");
+  case 'F':
+    return ChangeOfBasis::parse("1/2b+1/2c,1/2a+1/2c,1/2a+1/2b");
+  case 'C':
+    return ChangeOfBasis::parse("1/2a-1/2b,1/2a+1/2b,c");
+  case 'A':
+    return ChangeOfBasis::parse("a,1/2b-1/2c,1/2b+1/2c");
+  case 'B':
+    return ChangeOfBasis::parse("1/2a-1/2c,b,1/2a+1/2c");
+  case 'R': // obverse, on hexagonal axes
+  case 'H':
+    return ChangeOfBasis::parse(
+        "2/3a+1/3b+1/3c,-1/3a+1/3b+1/3c,-1/3a-2/3b+1/3c");
+  default:
+    throw std::runtime_error(std::string("no primitive cell for centring '") +
+                             centring + "'");
+  }
+}
+
+namespace {
+
+// A change of basis in DIALS' notation, its coefficients fractions where
+// they are -- a centred cell's primitive one has halves.
+std::string describe_any(const ChangeOfBasis &cb) {
+  bool integral = true;
+  for (double v : cb.M.m)
+    integral = integral && std::abs(v - std::round(v)) < 1e-9;
+  if (integral)
+    return describe(cb);
+  std::string out;
+  const char axis[3] = {'a', 'b', 'c'};
+  for (std::size_t j = 0; j < 3; ++j) {
+    std::string term;
+    for (std::size_t i = 0; i < 3; ++i) {
+      const double v = cb.M(i, j);
+      if (std::abs(v) < 1e-9)
+        continue;
+      term += v < 0 ? "-" : (term.empty() ? "" : "+");
+      const double x = std::abs(v);
+      if (std::abs(x - 1.0) > 1e-9) {
+        bool done = false;
+        for (std::int32_t d : {2, 3, 4, 6}) {
+          const double n = x * d;
+          if (std::abs(n - std::round(n)) < 1e-9) {
+            term += std::to_string(std::lround(n)) + "/" + std::to_string(d);
+            done = true;
+            break;
+          }
+        }
+        if (!done)
+          term += std::to_string(x);
+      }
+      term += axis[i];
+    }
+    out += (j ? "," : "") + (term.empty() ? std::string("0") : term);
+  }
+  return out;
+}
+
+// The 24 permutations of the axes with signs that keep their handedness.
+std::vector<Mat3> signed_permutations() {
+  std::vector<Mat3> out{Mat3::identity()};
+  const std::int32_t perms[6][3] = {{0, 1, 2}, {1, 2, 0}, {2, 0, 1},
+                                    {1, 0, 2}, {0, 2, 1}, {2, 1, 0}};
+  for (const auto &p : perms)
+    for (std::int32_t signs = 0; signs < 8; ++signs) {
+      Mat3 m{0, 0, 0, 0, 0, 0, 0, 0, 0};
+      for (std::int32_t j = 0; j < 3; ++j)
+        m(static_cast<std::size_t>(p[j]), static_cast<std::size_t>(j)) =
+            (signs >> j) & 1 ? -1.0 : 1.0;
+      if (m.determinant() > 0.0 && !(m.m == Mat3::identity().m))
+        out.push_back(m);
+    }
+  return out;
+}
+
+} // namespace
+
+std::optional<GroupSetting> group_setting(const Crystal &crystal,
+                                          const SpaceGroup &group,
+                                          const UnitCell *known,
+                                          double max_delta) {
+  if (!group.reference_setting())
+    return std::nullopt;
+  // From the crystal's own setting to a primitive cell of its lattice.
+  const ChangeOfBasis to_primitive =
+      primitive_basis(centring_of_hall(crystal.space_group_hall));
+  Crystal primitive = crystal;
+  primitive.A_points.clear();
+  to_primitive.apply(primitive);
+  const UnitCell cell = primitive.cell();
+
+  // The group's Patterson group: its rotations, centring and inversion.
+  gemmi::GroupOps target =
+      gemmi::symops_from_hall(group.hall().c_str()).derive_symmorphic();
+  target.add_inversion();
+  const std::size_t proper = target.sym_ops.size() / 2;
+  const std::vector<Mat3> permutations =
+      known ? signed_permutations() : std::vector<Mat3>{Mat3::identity()};
+
+  std::optional<GroupSetting> best;
+  for (const std::vector<Rotation> &sub :
+       subgroups(lattice_symmetry(cell, max_delta))) {
+    if (sub.size() != proper)
+      continue;
+    const std::optional<Setting> s = reference_setting(sub, cell);
+    if (!s ||
+        !gemmi::symops_from_hall(s->group.hall().c_str()).is_same_as(target))
+      continue;
+    for (const Mat3 &P : permutations) {
+      gemmi::Op op = gemmi::Op::identity();
+      for (std::int32_t i = 0; i < 3; ++i)
+        for (std::int32_t j = 0; j < 3; ++j)
+          op.rot[i][j] =
+              static_cast<std::int32_t>(std::lround(P(
+                  static_cast<std::size_t>(i), static_cast<std::size_t>(j)))) *
+              gemmi::Op::DEN;
+      gemmi::GroupOps moved = target;
+      moved.change_basis_backward(op);
+      if (!moved.is_same_as(target))
+        continue;
+      GroupSetting g{ChangeOfBasis{}, "", group, UnitCell{}, 0.0, 0.0};
+      g.cb.M = to_primitive.M * s->cb.M * P;
+      Crystal c = crystal;
+      c.A_points.clear();
+      g.cb.apply(c);
+      g.cell = c.cell();
+      Crystal r = c;
+      regularise_cell(r, group);
+      g.misfit = cell_difference(g.cell, r.cell());
+      g.from_known = known ? cell_difference(*known, g.cell) : 0.0;
+      // Nearest the known cell, by more than rounding; then the best fit of
+      // the group's form; the first found -- the identity, the reference
+      // setting's own choice -- on a tie.
+      const bool better = !best || g.from_known < best->from_known - 1e-9 ||
+                          (std::abs(g.from_known - best->from_known) <= 1e-9 &&
+                           g.misfit < best->misfit - 1e-9);
+      if (better) {
+        g.cb_text = describe_any(g.cb);
+        best = std::move(g);
+      }
+    }
+  }
+  return best;
 }
 
 } // namespace mxi

@@ -28,6 +28,64 @@ every scan point too. On insulin, 77.905 A on every edge and 90 degrees, to
 1e-13 at all 301 points. `reindex` does it, so `mxi scale --change-of-basis`
 does too.
 
+## Refinement in the group (1 December, graeme-winter/mxi#2)
+
+The cell made the group's above is an average of a cell refined without the
+group's constraints, and not the cell integration predicted from. A crystal
+can now be refined in its group instead:
+
+    mxi index strong.rflx --known-cell 78,78,78,90,90,90 --space-group I213
+    mxi refine indexed.rflx                       # constrained to I 21 3
+    mxi refine indexed.rflx --space-group P1      # not constrained
+
+**Indexing.** `--space-group` (or `--known-space-group`, its older name,
+which had used only the centring) takes the reduced cell the basis search
+found to the group's reference setting, before the indices are assigned:
+`group_setting` in `src/symmetry.cc` finds the lattice's symmetry within 5
+degrees of obliquity, of its subgroups those whose Patterson group is the
+group's, and their reference settings, as `mxi symmetry` does; with
+`--known-cell`, of those and every permutation of their axes with signs that
+keeps the Patterson group, the setting whose cell is nearest the one given --
+its edges taken as given, so P 2 2 21 with a cell of 50, 60, 40 A has its
+screw axis along the 40. The known cell must have the group's form. The
+macrocycles then refine the crystal constrained to the group. On the insulin
+sweep: b+c,a+c,a+b from the reduced cell, 77.989 A, 98.2 per cent indexed, as
+in P 1.
+
+**Refinement.** `mxi refine` constrains each crystal to the group its file
+records (`space_group_hall`, in the crystal's own setting) -- P 1, as indexing
+leaves a crystal without a group, constrains nothing, and is refined exactly as
+before, bit for bit -- or, given `--space-group`, reindexes it into that
+group's reference setting first (sweeps of one crystal taking one change of
+basis where it fits them all). The cell is parameterised by the independent
+components of the reciprocal metric G* that the group's rotations leave
+unchanged, R G* R^T = G*: the image of the group's average over the six
+components, as cctbx and DIALS constrain it, found from the rotations alone --
+1 parameter for cubic, 2 for tetragonal, hexagonal and rhombohedral, 3 for
+orthorhombic, 4 for monoclinic -- and the orientation by three small
+rotations; at every scan-varying control point alike (`src/cell_constraint.hh`).
+The Jacobian and the normal equations stay in the nine elements of A, where the
+analytical derivatives are checked against the finite differences; they are
+taken to the constrained parameters through dA/dp, analytical, which the tests
+hold to finite differences of the step itself for every crystal family; each
+step is made exactly, so the form is kept to rounding. A scan-varying crystal
+is written as its samples at the scan points, each given the group's form, as
+the spline's weighted sum of control points has it only to a part in a million.
+
+On insulin (ins10_1, the reference chain's `strong.rflx`), scan-static:
+
+    refined in   parameters   RMSD x, y (px)   z (images)   distance    cell
+    P 1          17           0.299  0.238     0.247        170.059     67.463 67.521 67.471, 109.51 109.43 109.52
+    I 21 3       12           0.501  0.427     0.252        170.278     77.9955
+
+The constrained cell agrees with the cell from two-theta, 77.99264(4) A on
+36 crystals, where P 1's is the volume of 77.91; the RMSDs are worse, and
+the distance a fifth of a millimetre longer. The P 1 cell's 0.08 per cent of
+anisotropy -- DIALS's P 1 cell has it too, 67.424 67.468 67.475 -- is the
+freedom the issue expected to be taking up errors elsewhere in the model; what
+it takes up is not yet known (`docs/outstanding.md`, item 14). Scan-varying,
+constrained: a = b = c, 77.9954 to 77.9973 A over the scan, every angle 90.
+
 ## Running it
 
     mxi symmetry integrated.rflx      # symmetrized.rflx
@@ -98,7 +156,8 @@ setting, where dials.symmetry gives I 1 2/m 1. mxi scale on symmetrized.expt
 with no options gives merging statistics identical, and scaled.refl
 byte-identical, to mxi scale given the space group and change of basis by hand.
 The cell is written reindexed but not constrained: 77.93 77.90 77.89 A where
-dials.symmetry reports 77.898.
+dials.symmetry reports 77.898 (before the cell was made the group's, and before
+refinement in the group, below).
 
 **Cosym only for crystals indexed apart** (13 October). Crystals indexed
 together are in one setting, whatever refinement did after: their orientations
