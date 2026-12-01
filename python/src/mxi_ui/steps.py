@@ -95,10 +95,10 @@ STEPS = (
                 "number",
                 "default: from the spots' spacing",
             ),
-            Option("--known-cell", "Known cell", "text", "a,b,c,alpha,beta,gamma"),
+            Option("--unit-cell", "Unit cell", "text", "a,b,c,alpha,beta,gamma"),
             Option(
-                "--known-space-group",
-                "Known space group",
+                "--space-group",
+                "Space group",
                 "text",
                 "indexed and refined in it: P 21 21 21",
             ),

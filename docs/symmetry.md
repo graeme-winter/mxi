@@ -34,30 +34,30 @@ The cell made the group's above is an average of a cell refined without the
 group's constraints, and not the cell integration predicted from. A crystal
 can now be refined in its group instead:
 
-    mxi index strong.rflx --known-cell 78,78,78,90,90,90 --space-group I213
+    mxi index strong.rflx --unit-cell 78,78,78,90,90,90 --space-group I213
     mxi refine indexed.rflx                       # constrained to I 21 3
-    mxi refine indexed.rflx --space-group P1      # not constrained
 
-**Indexing.** `--space-group` (or `--known-space-group`, its older name,
-which had used only the centring) takes the reduced cell the basis search
-found to the group's reference setting, before the indices are assigned:
+**Indexing.** `--space-group` takes the reduced cell the basis search found
+to the group's reference setting, before the indices are assigned:
 `group_setting` in `src/symmetry.cc` finds the lattice's symmetry within 5
 degrees of obliquity, of its subgroups those whose Patterson group is the
 group's, and their reference settings, as `mxi symmetry` does; with
-`--known-cell`, of those and every permutation of their axes with signs that
+`--unit-cell`, of those and every permutation of their axes with signs that
 keeps the Patterson group, the setting whose cell is nearest the one given --
 its edges taken as given, so P 2 2 21 with a cell of 50, 60, 40 A has its
-screw axis along the 40. The known cell must have the group's form. The
+screw axis along the 40. The cell must have the group's form; given without
+a group it is taken as P 1. The
 macrocycles then refine the crystal constrained to the group. On the insulin
 sweep: b+c,a+c,a+b from the reduced cell, 77.989 A, 98.2 per cent indexed, as
 in P 1.
 
 **Refinement.** `mxi refine` constrains each crystal to the group its file
-records (`space_group_hall`, in the crystal's own setting) -- P 1, as indexing
-leaves a crystal without a group, constrains nothing, and is refined exactly as
-before, bit for bit -- or, given `--space-group`, reindexes it into that
-group's reference setting first (sweeps of one crystal taking one change of
-basis where it fits them all). The cell is parameterised by the independent
+records (`space_group_hall`, in the crystal's own setting), and only
+refines: it never reindexes (Graeme, 1 December) -- the group and its
+setting are indexing's or symmetry's to choose. P 1, as indexing leaves a
+crystal without a group, constrains nothing, and is refined exactly as
+before, bit for bit; to refine in P 1 a crystal indexed in a group, index it
+without one. The cell is parameterised by the independent
 components of the reciprocal metric G* that the group's rotations leave
 unchanged, R G* R^T = G*: the image of the group's average over the six
 components, as cctbx and DIALS constrain it, found from the rotations alone --

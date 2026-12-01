@@ -73,10 +73,11 @@ struct IndexTiming {
 };
 
 //: A cell the crystal is known to have, to choose the basis by (mxi_index
-//: --known-cell, as dials.index unit_cell=): only candidate bases whose reduced
+//: --unit-cell, as dials.index unit_cell=): only candidate bases whose reduced
 //: cell matches it are eligible, and the usual rule chooses among them. The
 //: cell as given, in the setting of `centring` (P, I, F, C, A, B, or R on
-//: hexagonal axes), taken to its primitive cell and reduced before comparing.
+//: hexagonal axes: --space-group's, P without one), taken to its primitive cell
+//: and reduced before comparing.
 struct KnownCell {
   UnitCell cell;
   char centring = 'P';

@@ -15,25 +15,26 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
   every scan-varying control point, and written with the group's form at
   every scan point. Refined again, a symmetrised crystal keeps its symmetry,
   where it had lost it. A crystal in P 1, as mxi index leaves it without a
-  group, is refined exactly as before. --space-group P1 for none.
-- mxi index --known-space-group, which took only the group's centring, now
-  imposes the group, as --space-group does.
-- So mxi process given --cell and --space-group, which passes the group to
+  group, is refined exactly as before. mxi refine never reindexes: the group
+  and its setting are indexing's or symmetry's.
+- mxi index --known-cell is now --unit-cell, and --known-space-group, which
+  took only the group's centring, is now --space-group, which imposes the
+  group. --unit-cell alone is a P 1 cell; a centred cell needs its group.
+  Scripts giving the old names are refused, as unknown options.
+- So mxi process given --cell and --space-group, which passes both to
   indexing, now indexes and refines in the group: on insulin a cubic cell
   equal to the two-theta cell, and RMSDs higher than P 1's
   (docs/symmetry.md, "Refinement in the group").
 
 **New**
-- mxi index --space-group NAME, with --known-cell or without: the basis found
+- mxi index --space-group NAME, with --unit-cell or without: the basis found
   taken to the group's reference setting -- of the lattice's symmetry within
   5 deg, the subgroup whose Patterson group is the group's; with a known
   cell, the setting nearest it -- the crystal written in the group, and the
   indexing macrocycles refined constrained to it, as dials.index
-  space_group=. `mxi index strong.rflx --known-cell 78,78,78,90,90,90
+  space_group=. `mxi index strong.rflx --unit-cell 78,78,78,90,90,90
   --space-group I213` gives the 78 A cube in I 21 3, b+c,a+c,a+b from the
-  reduced cell.
-- mxi refine --space-group NAME: the crystal reindexed into the group's
-  reference setting if it is not in it, and refined constrained to it.
+  reduced cell; --space-group alone, the setting the lattice found allows.
 - mxi symmetry --reference MODEL: a model of the crystal, PDB or mmCIF,
   decides the indexing -- of the lattice's indexings in the space group
   chosen, the one whose intensities best match the model's |F_calc|^2 -- so

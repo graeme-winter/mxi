@@ -30,7 +30,7 @@ reciprocal-space positions sampled onto a grid a step of 1 / (2.5 max_cell),
 transformed, the largest peaks taken as candidate basis vectors, the largest
 cell estimated as DIALS's find_max_cell does. The basis chosen as dials.index's
 filtering ranker chooses -- among those matching a known cell, if given
-(`--known-cell`, as `unit_cell=`: reduced primitive cells compared, 10 per
+(`--unit-cell`, as `unit_cell=`: reduced primitive cells compared, 10 per
 cent and 5 deg);
 or, with a known cell, the **real-space grid search** (Gildea et al. 2014;
 `--real-space-grid`, as dials.index method=real_space_grid_search) in place

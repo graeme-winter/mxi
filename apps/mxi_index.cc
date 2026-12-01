@@ -43,24 +43,23 @@ void usage() {
       "                    core this job may use (0)\n"
       "  --d-min D        resolution limit (default: from the data)\n"
       "  --max-cell A     longest cell edge (default: from spot spacing)\n"
-      "  --known-cell a,b,c,alpha,beta,gamma  the cell the crystal is known "
-      "to\n"
-      "                   have: the basis chosen from those matching it (10\n"
+      "  --unit-cell a,b,c,alpha,beta,gamma  the cell the crystal is known to\n"
+      "                   have, in the setting of --space-group (P 1 without\n"
+      "                   it): the basis chosen from those matching it (10\n"
       "                   per cent, 5 deg), as dials.index unit_cell=\n"
-      "  --real-space-grid  the basis vectors found by the real-space grid\n"
-      "                   search (Gildea et al. 2014) rather than the 3D FFT:\n"
-      "                   the known cell's edge lengths in every direction --\n"
-      "                   needs --known-cell; for sparse or multi-lattice "
-      "data\n"
-      "  --grid-step DEG  its directions' spacing (1.15, dials.index's)\n"
       "  --space-group NAME  the space group the crystal is known to have,\n"
       "                   \"I 21 3\", \"I213\" or \"199\", in its reference\n"
       "                   setting: the crystal written in it, its cell\n"
       "                   refined constrained to it, as dials.index\n"
-      "                   space_group=; with --known-cell, that cell in this\n"
-      "                   group's setting -- 78,78,78,90,90,90 and I213 for\n"
-      "                   a 78 A body-centred cube\n"
-      "  --known-space-group NAME  the same, by its older name\n"
+      "                   space_group=; with --unit-cell, that cell in the\n"
+      "                   group's setting -- 78,78,78,90,90,90 and I213 for a\n"
+      "                   78 A body-centred cube -- and without, a setting\n"
+      "                   of the group the lattice found allows\n"
+      "  --real-space-grid  the basis vectors found by the real-space grid\n"
+      "                   search (Gildea et al. 2014) rather than the 3D FFT:\n"
+      "                   the known cell's edge lengths in every direction --\n"
+      "                   needs --unit-cell; for sparse or multi-lattice data\n"
+      "  --grid-step DEG  its directions' spacing (1.15, dials.index's)\n"
       "  --grid N         FFT grid size, power of two (default: from d_min)\n"
       "  --timing         where the time went, by phase\n"
       "  --tolerance T    how far an index may fall from an integer (0.3)\n"
@@ -363,49 +362,26 @@ std::int32_t index_apart(const Arguments &args,
 }
 
 int run_index(int argc, char **argv) {
-  const std::set<std::string> known = {"--d-min",
-                                       "--max-cell",
-                                       "--grid",
-                                       "--known-cell",
-                                       "--known-space-group",
-                                       "--space-group",
-                                       "--real-space-grid",
-                                       "--grid-step",
-                                       "--tolerance",
-                                       "--candidates",
-                                       "-o",
-                                       "--output-expt",
-                                       "--output-refl",
-                                       "--quiet",
-                                       "--verbose",
-                                       "--macrocycles",
-                                       "--all-reflections",
-                                       "--timing",
-                                       "--shared-crystal",
-                                       "--max-lattices",
-                                       "--min-lattice-spots",
-                                       "--ambiguous",
-                                       "--ambiguity-sigma",
-                                       "--keep-sweeps",
-                                       "--no-keep-sweeps",
+  const std::set<std::string> known = {"--d-min",        "--max-cell",
+                                       "--grid",         "--unit-cell",
+                                       "--space-group",  "--real-space-grid",
+                                       "--grid-step",    "--tolerance",
+                                       "--candidates",   "-o",
+                                       "--output-expt",  "--output-refl",
+                                       "--quiet",        "--verbose",
+                                       "--macrocycles",  "--all-reflections",
+                                       "--timing",       "--shared-crystal",
+                                       "--max-lattices", "--min-lattice-spots",
+                                       "--ambiguous",    "--ambiguity-sigma",
+                                       "--keep-sweeps",  "--no-keep-sweeps",
                                        "--no-joint"};
-  const std::set<std::string> takes_value = {"--d-min",
-                                             "--max-cell",
-                                             "--known-cell",
-                                             "--known-space-group",
-                                             "--space-group",
-                                             "--grid-step",
-                                             "--grid",
-                                             "--tolerance",
-                                             "--candidates",
-                                             "-o",
-                                             "--output-expt",
-                                             "--output-refl",
-                                             "--macrocycles",
-                                             "--max-lattices",
-                                             "--min-lattice-spots",
-                                             "--ambiguous",
-                                             "--ambiguity-sigma"};
+  const std::set<std::string> takes_value = {
+      "--d-min",          "--max-cell",          "--unit-cell",
+      "--space-group",    "--grid-step",         "--grid",
+      "--tolerance",      "--candidates",        "-o",
+      "--output-expt",    "--output-refl",       "--macrocycles",
+      "--max-lattices",   "--min-lattice-spots", "--ambiguous",
+      "--ambiguity-sigma"};
   Arguments args = parse_arguments(argc, argv, known, takes_value);
   // One .rflx stands for the experiment list and the reflections
   // (docs/rflx.md).
@@ -441,33 +417,12 @@ int run_index(int argc, char **argv) {
   set_verbose(options.verbose);
   options.d_min = args.number("--d-min", 0.0);
   options.max_cell = args.number("--max-cell", 0.0);
-  // The space group the crystal is known to have (graeme-winter/mxi#2):
-  // --space-group, or --known-space-group, its older name, which took only
-  // the group's centring, for --known-cell; a lattice letter alone, as that
-  // allowed, still names only the centring.
-  if (args.has("--space-group") && args.has("--known-space-group") &&
-      args.value("--space-group", "") !=
-          args.value("--known-space-group", "")) {
-    mxi::eprint("mxi index: --space-group %s and --known-space-group %s: one "
-                "group, by either name\n",
-                args.value("--space-group", "").c_str(),
-                args.value("--known-space-group", "").c_str());
-    return 2;
-  }
-  const std::string group_name = args.has("--space-group")
-                                     ? args.value("--space-group", "")
-                                     : args.value("--known-space-group", "");
+  // The space group the crystal is known to have (graeme-winter/mxi#2),
+  // as dials.index space_group=: the crystal indexed in it, and refined
+  // constrained to it. P 1 by default, or given: nothing constrained.
   char centring = 'P';
-  if (group_name.size() == 1) {
-    centring = static_cast<char>(
-        std::toupper(static_cast<unsigned char>(group_name[0])));
-    if (std::string("PIFCABR").find(centring) == std::string::npos) {
-      mxi::eprint("mxi index: %s: not a space group or a lattice's letter, "
-                  "P, I, F, C, A, B or R\n",
-                  group_name.c_str());
-      return 2;
-    }
-  } else if (!group_name.empty()) {
+  if (args.has("--space-group")) {
+    const std::string group_name = args.value("--space-group", "");
     SpaceGroup group;
     try {
       group = SpaceGroup::from_name(group_name);
@@ -495,16 +450,16 @@ int run_index(int argc, char **argv) {
     }
   }
   // A known cell to choose the basis by (dials.index unit_cell=): a,b,c,
-  // alpha,beta,gamma, in the setting of the space group's centring.
-  if (args.has("--known-cell")) {
+  // alpha,beta,gamma, in the setting of the space group, P 1 without one.
+  if (args.has("--unit-cell")) {
     KnownCell known;
     double v[6];
-    if (std::sscanf(args.value("--known-cell", "").c_str(),
+    if (std::sscanf(args.value("--unit-cell", "").c_str(),
                     "%lf,%lf,%lf,%lf,%lf,%lf", &v[0], &v[1], &v[2], &v[3],
                     &v[4], &v[5]) != 6) {
-      mxi::eprint("mxi index: --known-cell is a,b,c,alpha,beta,gamma, "
+      mxi::eprint("mxi index: --unit-cell is a,b,c,alpha,beta,gamma, "
                   "not '%s'\n",
-                  args.value("--known-cell", "").c_str());
+                  args.value("--unit-cell", "").c_str());
       return 2;
     }
     known.cell = {v[0], v[1], v[2], v[3], v[4], v[5]};
@@ -534,17 +489,17 @@ int run_index(int argc, char **argv) {
           std::max({std::fabs(r.alpha - u.alpha), std::fabs(r.beta - u.beta),
                     std::fabs(r.gamma - u.gamma)});
       if (edge > 1e-3 || angle > 0.1) {
-        mxi::eprint("mxi index: --known-cell %s does not have the form of %s, "
+        mxi::eprint("mxi index: --unit-cell %s does not have the form of %s, "
                     "which would make it %.3f %.3f %.3f A, %.3f %.3f %.3f "
                     "deg\n",
-                    args.value("--known-cell", "").c_str(),
+                    args.value("--unit-cell", "").c_str(),
                     options.space_group->name().c_str(), r.a, r.b, r.c, r.alpha,
                     r.beta, r.gamma);
         return 2;
       }
     }
     const UnitCell reduced = reduced_primitive(known);
-    mxi::print("Known cell: %.3f %.3f %.3f A, %.3f %.3f %.3f deg (%c); "
+    mxi::print("Unit cell given: %.3f %.3f %.3f A, %.3f %.3f %.3f deg (%c); "
                "reduced primitive %.3f %.3f %.3f A, %.3f %.3f %.3f deg; the "
                "basis chosen from those matching it within %.0f per cent and "
                "%.0f deg\n",
@@ -559,7 +514,7 @@ int run_index(int argc, char **argv) {
     if (!options.known_cell) {
       mxi::eprint("mxi index: --real-space-grid searches for the "
                   "directions of a known cell's edges: it needs "
-                  "--known-cell\n");
+                  "--unit-cell\n");
       return 2;
     }
     options.real_space_grid = true;
@@ -712,7 +667,7 @@ int run_index(int argc, char **argv) {
                     options.space_group->name().c_str(),
                     options.space_group_max_delta);
       else if (options.known_cell && result.known_cell_share == 0.0)
-        mxi::eprint("mxi index: no candidate basis matches --known-cell "
+        mxi::eprint("mxi index: no candidate basis matches --unit-cell "
                     "(within 10 per cent and 5 deg): check the cell and "
                     "--space-group, or index without it.\n");
       else
@@ -748,7 +703,7 @@ int run_index(int argc, char **argv) {
     // what the best basis did. Said, not chosen in silence -- a wrong cell
     // still finds some spurious triple near it.
     if (options.known_cell && result.known_cell_share < 0.5)
-      mxi::print("WARNING: the bases matching --known-cell index %.0f per cent "
+      mxi::print("WARNING: the bases matching --unit-cell index %.0f per cent "
                  "of what the best basis does: the crystal's lattice is "
                  "probably not that cell\n",
                  100.0 * result.known_cell_share);
@@ -767,7 +722,7 @@ int run_index(int argc, char **argv) {
                  100.0 * g.misfit);
       if (options.known_cell && g.from_known > 0.05)
         mxi::print("WARNING: the cell in %s's setting is %.1f per cent from "
-                   "--known-cell\n",
+                   "--unit-cell\n",
                    g.group.name().c_str(), 100.0 * g.from_known);
     }
     mxi::print("Unit cell: %.3f %.3f %.3f A, %.3f %.3f %.3f deg; volume "

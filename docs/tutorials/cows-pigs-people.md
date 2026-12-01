@@ -134,10 +134,10 @@ with no crystal. (`mxi show` without it shows everything a file holds;
 
 If one crystal's cell were an outlier, the known cell would choose every
 crystal's basis, as `unit_cell=` does for dials.index -- given conventional,
-with its lattice:
+with its space group, in which each crystal is then indexed and refined:
 
 ```sh
-mxi index strong.rflx --no-joint --known-cell 78,78,78,90,90,90 --known-space-group I213
+mxi index strong.rflx --no-joint --unit-cell 78,78,78,90,90,90 --space-group I213
 ```
 
 It is not needed here. Then refinement:

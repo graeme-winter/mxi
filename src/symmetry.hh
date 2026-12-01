@@ -177,8 +177,8 @@ char centring_of_hall(const std::string &hall);
 //: two, a-b+c over two, a+b-c over two; P the identity.
 ChangeOfBasis primitive_basis(char centring);
 
-//: A crystal's setting in a space group given (mxi index and mxi refine
-//: --space-group; graeme-winter/mxi#2): the change of basis from the
+//: A crystal's setting in a space group given (mxi index --space-group;
+//: graeme-winter/mxi#2): the change of basis from the
 //: crystal's, its cell after it, and how far that cell is from the group's
 //: form, by cell_difference to the group's average of it.
 struct GroupSetting {

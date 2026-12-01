@@ -328,8 +328,8 @@ history on 20 October: four closed, nine rewritten to what is now true.
     to DIALS's. To measure again on that sweep (review, 20 October).
 * **14.** **capability, in part -- Refinement in the lattice's symmetry
     without being told it.** Since 1 December (graeme-winter/mxi#2) a crystal
-    given a group -- `mxi index --space-group`, `mxi refine --space-group`, or
-    a file from `mxi symmetry` refined again -- is refined constrained to it
+    given a group -- by `mxi index --space-group`, or a file from `mxi
+    symmetry` refined again -- is refined constrained to it
     (`docs/symmetry.md`, "Refinement in the group"). Still open, as the issue
     lists them: (c) a Bravais-lattice step before refinement, as
     dials.refine_bravais_settings, so that `mxi process` refines in the

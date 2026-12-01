@@ -249,8 +249,9 @@ TEST(a_known_cell_decides_which_axis_a_screw_lies_along) {
 }
 
 TEST(a_centred_crystal_taken_to_another_group_by_way_of_its_primitive_cell) {
-  // mxi refine --space-group on a crystal symmetry left in I 2 3: to I 21 3,
-  // the same lattice, an integral change of basis between them.
+  // A crystal already in a centred group's setting, I 2 3, taken to another
+  // group of its lattice, I 21 3, by way of its primitive cell: an integral
+  // change of basis between the two.
   Crystal x = crystal_of(78.0, 78.0, 78.0, 90.0, 90.0, 90.0);
   x.space_group_hall = SpaceGroup::from_name("I 2 3").hall();
   const std::optional<GroupSetting> s =

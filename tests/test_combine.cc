@@ -189,7 +189,7 @@ TEST(control_points_follow_the_interval) {
                "at least four with an interval");
 }
 
-// A known cell for indexing (mxi_index --known-cell, item 74): insulin's 78 A
+// A known cell for indexing (mxi index --unit-cell, item 74): insulin's 78 A
 // I-centred cube is, primitive and reduced, a rhombohedron of 67.55 A and
 // 109.47 deg; it matches a refined reduced cell in any order of its edges and
 // angles, and a wrong one does not.

@@ -129,22 +129,23 @@ usage: mxi index IMPORTED.expt STRONG.refl [options]
                     core this job may use (0)
   --d-min D        resolution limit (default: from the data)
   --max-cell A     longest cell edge (default: from spot spacing)
-  --known-cell a,b,c,alpha,beta,gamma  the cell the crystal is known to
-                   have: the basis chosen from those matching it (10
+  --unit-cell a,b,c,alpha,beta,gamma  the cell the crystal is known to
+                   have, in the setting of --space-group (P 1 without
+                   it): the basis chosen from those matching it (10
                    per cent, 5 deg), as dials.index unit_cell=
-  --real-space-grid  the basis vectors found by the real-space grid
-                   search (Gildea et al. 2014) rather than the 3D FFT:
-                   the known cell's edge lengths in every direction --
-                   needs --known-cell; for sparse or multi-lattice data
-  --grid-step DEG  its directions' spacing (1.15, dials.index's)
   --space-group NAME  the space group the crystal is known to have,
                    "I 21 3", "I213" or "199", in its reference
                    setting: the crystal written in it, its cell
                    refined constrained to it, as dials.index
-                   space_group=; with --known-cell, that cell in this
-                   group's setting -- 78,78,78,90,90,90 and I213 for
-                   a 78 A body-centred cube
-  --known-space-group NAME  the same, by its older name
+                   space_group=; with --unit-cell, that cell in the
+                   group's setting -- 78,78,78,90,90,90 and I213 for a
+                   78 A body-centred cube -- and without, a setting
+                   of the group the lattice found allows
+  --real-space-grid  the basis vectors found by the real-space grid
+                   search (Gildea et al. 2014) rather than the 3D FFT:
+                   the known cell's edge lengths in every direction --
+                   needs --unit-cell; for sparse or multi-lattice data
+  --grid-step DEG  its directions' spacing (1.15, dials.index's)
   --grid N         FFT grid size, power of two (default: from d_min)
   --timing         where the time went, by phase
   --tolerance T    how far an index may fall from an integer (0.3)
@@ -212,14 +213,6 @@ usage: mxi refine INDEXED.expt INDEXED.refl [options]
                     prior of about 1/sqrt(W) of A's size: where the
                     reflections hold a point it is theirs, where they do
                     not the crystal stays static (1e6; 0 for none)
-  --space-group NAME  the crystal refined constrained to this group,
-                    "I 21 3" or "199": reindexed into its
-                    reference setting if it is not in it, its cell
-                    fitted in the parameters the group leaves free --
-                    one for cubic, two for tetragonal or hexagonal,
-                    three orthorhombic, four monoclinic -- at every
-                    scan point; P1 for none. By default the crystal's
-                    own group, as indexing or symmetry left it
   --static          a crystal that does not move: one A for the scan
   --unit-weights    ignore the centroid variances
   --strong-only     build the model from the stronger half only
@@ -501,13 +494,13 @@ exported; strong.rflx is indexed, and so on.
                     however much memory it would hold
   --max-memory GB   mxi integrate's budget for one pass, beyond which it
                     takes two (three-quarters of the machine's memory)
-  --cell a,b,c,alpha,beta,gamma   the known cell: mxi index --known-cell
+  --cell a,b,c,alpha,beta,gamma   the known cell: mxi index --unit-cell
   --no-joint        several sweeps, each a crystal indexed on its own:
                     mxi index --no-joint
   --small-molecule  every space group, centrosymmetric too:
                     mxi symmetry --small-molecule
   --space-group NAME  the known space group: mxi scale --space-group, and
-                    with --cell, mxi index --known-space-group
+                    with --cell, mxi index --space-group
   --d-min-auto      mxi scale --d-min-auto: the limit from CC half
   --anomalous       mxi scale --anomalous: Friedel mates apart, for a
                     strong anomalous signal

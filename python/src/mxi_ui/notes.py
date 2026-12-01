@@ -63,7 +63,7 @@ NOTES = {
         "candidate cells: whether another came close.",
         "No lattice: check the beam centre first, then give --max-cell, or "
         "--d-min to leave out the weak outer spots. The cell known: give it "
-        "with --known-cell, and the group with --space-group: the crystal is "
+        "with --unit-cell, and the group with --space-group: the crystal is "
         "then indexed in that group and refined constrained to it. A second "
         "lattice left over: --max-lattices 2.",
         (

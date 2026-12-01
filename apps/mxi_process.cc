@@ -59,14 +59,14 @@ const char *const kUsage =
     "                    however much memory it would hold\n"
     "  --max-memory GB   mxi integrate's budget for one pass, beyond which it\n"
     "                    takes two (three-quarters of the machine's memory)\n"
-    "  --cell a,b,c,alpha,beta,gamma   the known cell: mxi index --known-cell\n"
+    "  --cell a,b,c,alpha,beta,gamma   the known cell: mxi index --unit-cell\n"
     "  --no-joint        several sweeps, each a crystal indexed on its own:\n"
     "                    mxi index --no-joint\n"
     "  --small-molecule  every space group, centrosymmetric too:\n"
     "                    mxi symmetry --small-molecule\n"
     "  --space-group NAME  the known space group: mxi scale --space-group, "
     "and\n"
-    "                    with --cell, mxi index --known-space-group\n"
+    "                    with --cell, mxi index --space-group\n"
     "  --d-min-auto      mxi scale --d-min-auto: the limit from CC half\n"
     "  --anomalous       mxi scale --anomalous: Friedel mates apart, for a\n"
     "                    strong anomalous signal\n"
@@ -234,10 +234,10 @@ int mxi_process_main(int argc, char **argv) {
     steps.back().args.push_back("--gpu");
   steps.push_back({"index", {"strong.rflx"}, "indexed.rflx"});
   if (!cell.empty()) {
-    steps.back().args.insert(steps.back().args.end(), {"--known-cell", cell});
+    steps.back().args.insert(steps.back().args.end(), {"--unit-cell", cell});
     if (!group.empty())
       steps.back().args.insert(steps.back().args.end(),
-                               {"--known-space-group", group});
+                               {"--space-group", group});
   }
   // Several crystals, a sweep each, indexed apart: as the tutorial's cows,
   // pigs and people, the steps after running as for one.
@@ -296,21 +296,15 @@ int mxi_process_main(int argc, char **argv) {
     for (std::size_t i = k; i < steps.size(); ++i)
       for (const std::string &a : steps[i].args)
         later.insert(a);
-    // Said by the options as given -- --cell, not the --known-cell indexing
+    // Said by the options as given -- --cell, not the --unit-cell indexing
     // takes -- and --space-group only where scaling, which takes it too, is
-    // done as well.
+    // not done as well.
     std::set<std::string> unused;
     for (std::size_t i = 0; i < k; ++i)
       for (const std::string &a : steps[i].args) {
         if (a.rfind("--", 0) != 0 || later.count(a))
           continue;
-        if (a == "--known-cell")
-          unused.insert("--cell");
-        else if (a == "--known-space-group") {
-          if (!later.count("--space-group"))
-            unused.insert("--space-group");
-        } else
-          unused.insert(a);
+        unused.insert(a == "--unit-cell" ? "--cell" : a);
       }
     steps.erase(steps.begin(), steps.begin() + static_cast<std::int64_t>(k));
     steps.front().args.front() = file;
