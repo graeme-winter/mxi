@@ -38,6 +38,19 @@ ScaleData build_scale_data(const ExperimentList &experiments,
              has_s1 = reflections.has("s1"), has_id = reflections.has("id");
   const std::int64_t wanted =
       profile ? flag::kIntegratedPrf : flag::kIntegratedSum;
+  // A reflection with a count above the trusted range in its foreground --
+  // Overloaded and, for the pixels its foreground lost, not summed -- is left
+  // out, as dials.scale leaves it out: its default combination takes only
+  // reflections both summed and fitted (SumAndPrfIntensityReducer), and
+  // DIALS's integration sums no foreground with a pixel missing. Its fitted
+  // intensity extrapolates the spot's peak from its wings (docs/integration.md,
+  // "Overloads"). One overloaded only in its background is summed, and kept, as
+  // there. A gap in the foreground is not this: mxi keeps those fitted.
+  const auto usable = [&](std::size_t i) {
+    const std::int64_t f = flags.ints[i];
+    return (f & wanted) != 0 &&
+           !((f & flag::kOverloaded) != 0 && (f & flag::kIntegratedSum) == 0);
+  };
   // The columns looked up once, not once a row: eight lookups by name a
   // reflection were most of gathering, which was serial.
   const Column *id_col = has_id ? &reflections.at("id") : nullptr;
@@ -85,7 +98,7 @@ ScaleData build_scale_data(const ExperimentList &experiments,
     std::map<std::pair<std::int64_t, std::int64_t>, std::vector<std::size_t>>
         pieces;
     for (std::size_t i = 0; i < rows; ++i) {
-      if ((flags.ints[i] & wanted) == 0 || id_col->ints[i] < 0)
+      if (!usable(i) || id_col->ints[i] < 0)
         continue;
       if (!(partiality[i] < 0.99) || !(pvar.reals[i] > 0.0) ||
           !(svar.reals[i] > 0.0))
@@ -151,7 +164,7 @@ ScaleData build_scale_data(const ExperimentList &experiments,
     }
   }
   for_each_index(rows, [&](std::size_t i) {
-    if ((flags.ints[i] & wanted) == 0 || merged_away[i])
+    if (!usable(i) || merged_away[i])
       return;
     if (id_col)
       sweep_of[i] = static_cast<std::size_t>(id_col->ints[i]);
@@ -197,6 +210,9 @@ ScaleData build_scale_data(const ExperimentList &experiments,
 
   ScaleData data;
   data.partials_combined = combined;
+  for (std::size_t i = 0; i < rows; ++i)
+    if ((flags.ints[i] & wanted) != 0 && !usable(i))
+      ++data.overloaded_left_out;
   data.intensity.reserve(count);
   data.variance.reserve(count);
   data.variance_before.reserve(count);

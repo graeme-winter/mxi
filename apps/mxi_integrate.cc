@@ -85,7 +85,7 @@ void add_overlap_count(Summary &step, const Table &t) {
 
 void add_integration_tables(Summary &step, const IntegrationSummary &in) {
   const auto columns = [](const std::vector<const SummaryRow *> &rows) {
-    std::vector<std::vector<json::Value>> c(12);
+    std::vector<std::vector<json::Value>> c(13);
     for (const SummaryRow *r : rows) {
       c[0].push_back(json::Value(r->d_max));
       c[1].push_back(json::Value(r->d_min));
@@ -99,13 +99,14 @@ void add_integration_tables(Summary &step, const IntegrationSummary &in) {
       c[9].push_back(json::Value(r->cc_prf));
       c[10].push_back(json::Value(r->rmsd_xy));
       c[11].push_back(json::Value(static_cast<std::int64_t>(r->n)));
+      c[12].push_back(json::Value(static_cast<std::int64_t>(r->overloaded)));
     }
     return c;
   };
   const std::vector<std::string> names = {
-      "d_max",      "d_min",  "full",       "partial",
-      "summed",     "fitted", "ibg",        "isigma_sum",
-      "isigma_prf", "cc_prf", "rmsd_xy_px", "reflections"};
+      "d_max",      "d_min",       "full",       "partial",    "summed",
+      "fitted",     "ibg",         "isigma_sum", "isigma_prf", "cc_prf",
+      "rmsd_xy_px", "reflections", "overloaded"};
   std::vector<const SummaryRow *> shells;
   for (const SummaryRow &r : in.shells)
     shells.push_back(&r);
@@ -2035,7 +2036,7 @@ int run_integrate(int argc, char **argv) {
     // Which frames any shoebox wanted, so "frames read" can be compared with
     // something rather than left to be compared with the image count.
     std::set<std::int32_t> wanted;
-    std::size_t bad_pixels = 0;
+    std::size_t bad_pixels = 0, overloaded_pixels = 0;
     std::size_t most_open = 0;
     const Vec3 s0 = e.beam.s0();
     const Vec3 axis = e.goniometer.lab_axis();
@@ -3065,6 +3066,7 @@ int run_integrate(int argc, char **argv) {
       // never touch the same voxel.
       std::atomic<std::size_t> frames_done{0};
       std::atomic<std::size_t> bad_here{0};
+      std::atomic<std::size_t> overloaded_here{0};
       std::atomic<std::size_t> unread{0};
       std::atomic<std::int32_t> first_unread{-1};
       std::vector<double> fetch_by_thread(std::max<std::size_t>(workers, 1),
@@ -3121,7 +3123,11 @@ int run_integrate(int argc, char **argv) {
               using Pixel = decltype(typed);
               const Pixel *const raw_pixels =
                   reinterpret_cast<const Pixel *>(pixels.data());
-              std::size_t bad_count = 0;
+              // The panel's trusted range in this width's counts: a count
+              // above it is an overload, below it no measurement.
+              const TrustedCounts<Pixel> trusted =
+                  trusted_counts<Pixel>(panel.trusted_min, panel.trusted_max);
+              FillCounts filled;
               for (std::size_t i : touching[z]) {
                 Shoebox &box = active[i];
                 if (box.data.empty())
@@ -3141,12 +3147,13 @@ int run_integrate(int argc, char **argv) {
                       static_cast<std::size_t>(box.bbox[0]);
                   float *const to = box.data.data() + box.at(0, y, zi);
                   std::uint8_t *const mask = box.mask.data() + box.at(0, y, zi);
-                  // Both markers, the bad pixel's and the tile join's:
-                  // fill_row.hh.
-                  bad_count += fill_row(from, nx, to, mask);
+                  // Both markers, the bad pixel's and the tile join's, and
+                  // counts outside the trusted range: fill_row.hh.
+                  filled += fill_row(from, nx, to, mask, trusted);
                 }
               }
-              bad_here.fetch_add(bad_count);
+              bad_here.fetch_add(filled.bad);
+              overloaded_here.fetch_add(filled.overloaded);
             };
             if (raw.bit_depth == 16) {
               fill(std::uint16_t{});
@@ -3164,6 +3171,7 @@ int run_integrate(int argc, char **argv) {
       t_region += now_wall() - t_region_start;
       frames_read += frames_done.load();
       bad_pixels += bad_here.load();
+      overloaded_pixels += overloaded_here.load();
       // A frame the writer never received -- an unallocated chunk. Its
       // boxes would be part-filled, and their pixels are not cleared to
       // make that a slice of zeros: so the run stops. Graeme has never seen
@@ -3310,6 +3318,12 @@ int run_integrate(int argc, char **argv) {
                 continue;
               // Not from a reflection with a neighbour over its foreground.
               if ((flags.ints[row] & flag::kOverlappedFg) != 0)
+                continue;
+              // Nor from one with a count above the trusted range: the pixels
+              // missing are the core of the spot, not a tail, and a profile
+              // learned around them would be flat-topped where every other
+              // reflection's fit leans on it.
+              if ((flags.ints[row] & flag::kOverloaded) != 0)
                 continue;
               const Prediction &q = *planned[row].prediction;
               const std::uint32_t lattice = planned[row].lattice;
@@ -3817,12 +3831,12 @@ int run_integrate(int argc, char **argv) {
       }
       mxi::print("  %zu frames read, %zu wanted by a shoebox, each read %.2f "
                  "times; %zu voxels "
-                 "on masked pixels\n",
+                 "on masked pixels, %zu above the trusted range\n",
                  frames_read, wanted.size(),
                  wanted.empty() ? 0.0
                                 : static_cast<double>(frames_read) /
                                       static_cast<double>(wanted.size()),
-                 bad_pixels);
+                 bad_pixels, overloaded_pixels);
       {
         // Background and summation, in thread-seconds: the background fit,
         // the rest of integrate_shoebox, and the rest of closing a box; and

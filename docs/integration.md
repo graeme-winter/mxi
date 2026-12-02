@@ -262,6 +262,68 @@ its intensity; in its background, left to the robust fit. Now both are markers
 join's always was. Data with no bad pixels -- the insulin sweeps here -- integrate
 byte for byte as before; data with them integrate differently, and rightly.
 
+## Overloads
+
+A count outside the panel's trusted range is not a measurement: above it the
+detector saturated, or could not correct for the rate, and the value is a
+floor on the photons that arrived. Until 1 December 2026 the range was read and
+stored and nothing used it (github.com/graeme-winter/mxi/issues/1): a saturated
+pixel went into the sum, the fit, the reference profiles and the background at
+its clipped value, and nothing marked the reflection.
+
+Now `fill_row` takes the panel's range, as dxtbx compares it --
+`trusted_min <= value <= trusted_max`, both ends inclusive
+(`Panel::apply_trusted_range_mask`) -- and a pixel outside it is a marker's: left
+at 0, its validity cleared, its region kept. One above it also carries mxi's
+mask code `overloaded` (16), and the reflection is flagged `overloaded`, bit
+10, when any voxel of its shoebox has it, foreground or background, as
+DIALS's `OverloadChecker` and `parallel_integrator.h` flag it. In the
+foreground, the reflection goes down a gap's path: `foreground_includes_bad_pixels`,
+no `integrated_sum`, a profile fit over what was measured. A reflection with an
+overload is not learned from. The summary counts them, by resolution and
+overall, and `mxi report` shows the count; `--timing` gives the voxels.
+
+A top at or above what the data's type can hold below its markers -- 2^bits - 3,
+or 2147483647 where the import could read no limit -- distrusts nothing, and
+the frame is filled exactly as before. Insulin's 300 images, whose brightest
+pixel is 16964 against a top of 33005, integrate byte for byte as before.
+
+**The fit around an overload reads low, and by a lot.** Measured on the 300
+images of insulin, the same models integrated twice, the trusted top as
+imported (no pixel reaches it) and set to 1000, which overloads 345
+reflections, 1.6 per cent, from 3.4 to 39 A; each overloaded reflection's fit
+against its own sum in the first run, by the fraction of its profile lost:
+
+    profile lost   n     fit / truth   old: clipped and summed / truth
+    0    - 0.05    33       0.926          0.985
+    0.05 - 0.10   128       0.876          0.960
+    0.10 - 0.20   111       0.751          0.880
+    0.20 - 0.30    37       0.448          0.629
+    0.30 - 0.40    22       0.305          0.423
+    all           331       0.818          0.923
+
+With the top at 3000, 72 reflections: the same pattern, 0.664 overall.
+Reflections with no overload fit the same in both runs (median ratio 1.0014,
+the strongest tenth 1.0007), so the references did not suffer for losing the
+strongest to learn from.
+
+It is not the masking. The fit takes the spot's wings and scales the reference
+profile to them; it reads (1 - lost by counts) / (1 - lost by the profile) of
+the truth, and that predicts every one -- correlation 0.999, the median ratio
+of observed to predicted 1.008. What is wrong is the profile: these spots put
+2.7 times as much of themselves in the pixels above the top as their
+references say (3.2 at a top of 3000). The strongest spots are more sharply
+peaked than the references learned for their place in the scan and on the
+detector, so the core cannot be put back from the wings. The same would make a
+gap's fit read high, as item 2 found -- a tail cut where the reference expects
+more than the spot has. Why the references are broader -- the grid's sampling,
+spots that sharpen with strength, or both -- is open (`docs/outstanding.md`, item 104).
+
+So an overloaded reflection's fitted intensity is not one to use, and scaling
+leaves it out (`docs/scaling.md`, "Overloads"), as dials.scale does by default.
+The old way, the clipped count counted, was less wrong per reflection, and
+marked nothing: those reflections went into scaling at full weight.
+
 ## Chunks on dense data, and filling shoeboxes
 
 A chunk's frames are read in parallel, a frame a thread, and a chunk ends where
@@ -535,6 +597,7 @@ Named and numbered as in DIALS' Flags enum,
 | `predicted` | 0 | always |
 | `integrated_sum` | 8 | summation succeeded AND the foreground reached no masked pixel |
 | `integrated_prf` | 9 | profile fitting succeeded and `profile.measured` is at least `--least-measured` |
+| `overloaded` | 10 | a count above the trusted range anywhere in the shoebox, foreground or background, as DIALS sets it ("Overloads") |
 | `foreground_includes_bad_pixels` | 14 | the foreground reached a masked pixel |
 | `background_includes_bad_pixels` | 15 | the background did |
 | `failed_during_summation` | 19 | with bit 14: the sum is missing part of the reflection |
@@ -552,7 +615,9 @@ In DIALS' mask convention: `valid` 1, `background` 2, `foreground` 4, and a
 voxel with no measurement is zero. Internally a bad pixel keeps its region bit
 and loses only `valid`, which is what the fit needs to know a part is missing;
 it is translated on writing, because DIALS never sets a region bit on an
-invalid voxel and rejects a table that does.
+invalid voxel and rejects a table that does. The same translation removes mxi's
+own `overloaded` mask code, 16 (1 << 4), set only beside a cleared `valid`:
+in DIALS's convention 16 is `BackgroundUsed`.
 
 ## What it prints
 
@@ -568,10 +633,11 @@ reference profiles it learned; then two tables, modelled on the summaries
   mean I/sigma by summation and by profile fitting; mean profile correlation;
   and RMSD XY;
 * **overall, lowest shell and highest**: the same, with the counts whose
-  foreground or background reached a masked pixel, and the Pearson and
-  Spearman correlations between the summed and fitted intensities.
+  foreground or background reached a masked pixel and those with a count above
+  the trusted range ("Overloads"), and the Pearson and Spearman correlations
+  between the summed and fitted intensities.
 
-There are no overload or ice-ring columns, because nothing here detects either.
+There is no ice-ring column, because nothing here detects one.
 Thread counts, chunking and frames read are under `--timing`, with the phases.
 
 Two numbers are defined so as to be read beside DIALS', and one is not:

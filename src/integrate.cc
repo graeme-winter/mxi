@@ -84,6 +84,8 @@ std::int64_t summation_flags(const IntegratedReflection &r) {
   }
   if (r.n_background_bad > 0)
     f |= flag::kBackgroundIncludesBadPixels;
+  if (r.n_overloaded > 0)
+    f |= flag::kOverloaded;
   if (r.n_background_overlapped > 0)
     f |= flag::kOverlappedBg;
   if (r.n_foreground_overlapped > 0)
@@ -138,6 +140,11 @@ IntegratedReflection integrate_shoebox(Shoebox *box,
         ++out.n_foreground_bad;
       else if (m & shoebox_mask::kBackground)
         ++out.n_background_bad;
+      if (m & shoebox_mask::kOverloaded) {
+        ++out.n_overloaded;
+        if (m & shoebox_mask::kForeground)
+          ++out.n_foreground_overloaded;
+      }
       continue;
     }
     ++n_valid;

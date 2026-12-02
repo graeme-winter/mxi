@@ -123,6 +123,15 @@ For a new session to pick up from. `docs/outstanding.md` is the list of open wor
 flight and how the work is done here. People follow this project: keep the
 README, `docs/review.md` and this handover true as things change.
 
+**1 December, since 1.3.4: the trusted range applied** (github.com/graeme-winter/mxi/issues/1;
+`docs/integration.md`, "Overloads"; `docs/outstanding.md` 7 closed, 104
+opened). A count above it is masked in integration and spot finding, the
+reflection flagged `overloaded`, not learned from, and left out of scaling
+when its foreground lost the pixel. Byte for byte where no pixel reaches the
+top. Found on the way: the fit around a masked core reads low by exactly what
+its reference profile underestimates of the core -- the strongest spots are
+more peaked than their references (item 104).
+
 **The project is mxi.** It began as dials-metal, and its history was rewritten
 with git filter-repo to the name every program already had; the old history is
 kept apart. The chain is complete for one sweep, for several of one crystal
@@ -1433,6 +1442,12 @@ read it. A foreground reaching a masked pixel gets
 `foreground_includes_bad_pixels` and `failed_during_summation` and NOT
 `integrated_sum`, because the sum is missing counts; setting it anyway sent
 truncated sums into `dials.scale`, which rejected them along every module edge.
+
+**A count outside the trusted range is no measurement,** as dxtbx has it, both
+ends inclusive: `fill_row` masks it like a marker, with mxi's own mask code
+`kOverloaded` (16) beside the cleared `kValid`, which `to_dials_convention`
+removes on writing -- in DIALS's convention 16 is BackgroundUsed. A top at or
+above 2^bits - 3 must leave every byte as it was (`trusted_counts`).
 
 **Files DIALS reads follow DIALS' conventions,** even where the internal ones
 differ. Saved shoeboxes carry no region bit on an invalid voxel; DIALS rejects

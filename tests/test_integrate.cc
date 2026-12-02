@@ -566,6 +566,37 @@ TEST(a_reflection_reaching_a_masked_pixel_is_not_flagged_as_summed) {
                  "a bad pixel in the background alone does not spoil the sum");
   check::is_true((fb & flag::kBackgroundIncludesBadPixels) != 0,
                  "but it is recorded");
+  check::is_true(((fc | fg | fb) & flag::kOverloaded) == 0,
+                 "a gap or a masked pixel is not an overload");
+
+  // An overload goes down the masked pixel's path, and also says what it is:
+  // DIALS's Overloaded, for a count above the trusted range anywhere in the
+  // box (OverloadChecker), foreground or background.
+  Shoebox over = box(false, false);
+  over.mask[over.at(4, 4, 0)] =
+      shoebox_mask::kForeground | shoebox_mask::kOverloaded;
+  over.data[over.at(4, 4, 0)] = 0.0f;
+  const IntegratedReflection ro = integrate_shoebox(&over, o);
+  const std::int64_t fo = summation_flags(ro);
+  check::equal(static_cast<std::int64_t>(ro.n_foreground_overloaded), 1,
+               "the overloaded voxel counted in the foreground");
+  check::is_true((fo & flag::kOverloaded) != 0, "flagged Overloaded");
+  check::is_true((fo & flag::kForegroundIncludesBadPixels) != 0 &&
+                     (fo & flag::kIntegratedSum) == 0,
+                 "and not summed, as a foreground with a pixel missing");
+  check::is_true(ro.intensity < 8 * 48.0 + 1e-6,
+                 "the overloaded voxel contributes no count");
+
+  Shoebox over_bg = box(false, false);
+  over_bg.mask[over_bg.at(0, 8, 0)] =
+      shoebox_mask::kBackground | shoebox_mask::kOverloaded;
+  const IntegratedReflection rob = integrate_shoebox(&over_bg, o);
+  const std::int64_t fob = summation_flags(rob);
+  check::is_true((fob & flag::kOverloaded) != 0 &&
+                     (fob & flag::kIntegratedSum) != 0 &&
+                     rob.n_foreground_overloaded == 0,
+                 "one in the background alone: Overloaded, as DIALS, and "
+                 "still summed");
 }
 
 } // namespace mxi

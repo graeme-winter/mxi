@@ -146,6 +146,14 @@ ExperimentImages experiment_images(const std::string &path, std::size_t index) {
         info.image_slow =
             static_cast<std::size_t>(size.as_array()[1].as_number());
       }
+      const json::Value &trusted = panels.as_array()[0]["trusted_range"];
+      if (trusted.is_array() && trusted.as_array().size() == 2 &&
+          trusted.as_array()[0].is_number() &&
+          trusted.as_array()[1].is_number()) {
+        info.has_trusted_range = true;
+        info.trusted_min = trusted.as_array()[0].as_number();
+        info.trusted_max = trusted.as_array()[1].as_number();
+      }
     }
   }
 

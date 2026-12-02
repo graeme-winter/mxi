@@ -344,7 +344,7 @@ crystals -- indexed apart, brought to one setting by cosym, sorted by
 `mxi correlation`, joined and parted by `mxi combine` and `mxi split`; beyond
 it (`docs/outstanding.md` has the numbered list):
 
-* Free-set validation of scaling; overloads flagged in integration; the cell
+* Free-set validation of scaling; the cell
   constrained to the lattice's symmetry in refinement (`mxi scale`'s cell from
   two-theta is constrained, with e.s.d.s); cosym for many small partial data
   sets.

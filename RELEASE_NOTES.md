@@ -6,6 +6,23 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 
 ## Unreleased -- since 1.3.4
 
+**Changed: results, where a pixel exceeds the trusted range**
+- The detector's trusted range is applied (github.com/graeme-winter/mxi/issues/1).
+  A count above it was integrated as a count -- in the sum, the fit, the
+  reference profiles and the background -- and nothing marked the reflection.
+  Now, as in DIALS, such a pixel is no measurement: mxi integrate masks it and
+  flags the reflection `overloaded` (bit 10) for one anywhere in its shoebox,
+  learns no reference from it, and counts them in the summary and mxi report;
+  one in the foreground is not summed, and mxi scale (and symmetry --scale-p1
+  and merge) leave it out, saying how many, as dials.scale does. mxi find masks
+  such pixels before thresholding, as dials.find_spots does. Data with no pixel
+  at the top -- the trusted range's default, or 2^bits - 3 -- give the same
+  bytes as before. Measured on insulin with the top lowered to 1000: the fit
+  around an overloaded core reads 0.82 of the truth at the median, 0.3 at a
+  third of the profile lost -- the strongest spots are more peaked than their
+  reference profiles (docs/integration.md, "Overloads"; docs/outstanding.md
+  104).
+
 **New**
 - mxi symmetry --reference MODEL: a model of the crystal, PDB or mmCIF,
   decides the indexing -- of the lattice's indexings in the space group

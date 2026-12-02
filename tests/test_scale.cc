@@ -826,6 +826,25 @@ TEST(several_sweeps_observations_each_take_their_own_sweeps_scan) {
                                     ScaleModelShape{3, 0, 0}, leave)
                        .size()),
                4, "another experiment's images are not this one's");
+  // An overload in the foreground -- Overloaded, the sum lost -- is left out,
+  // as dials.scale leaves it out; one in the background alone, still summed,
+  // is kept; a gap in the foreground, fitted and not summed, is kept, as
+  // before (github.com/graeme-winter/mxi/issues/1).
+  flags.ints[0] = flag::kIntegratedPrf | flag::kOverloaded |
+                  flag::kForegroundIncludesBadPixels;
+  flags.ints[1] =
+      flag::kIntegratedPrf | flag::kIntegratedSum | flag::kOverloaded;
+  flags.ints[2] = flag::kIntegratedPrf | flag::kForegroundIncludesBadPixels;
+  const ScaleData overloads =
+      build_scale_data(experiments, t, group, ScaleModelShape{3, 0, 0});
+  check::equal(static_cast<std::int64_t>(overloads.size()), 3,
+               "the foreground's overload left out, the rest kept");
+  check::equal(static_cast<std::int64_t>(overloads.overloaded_left_out), 1,
+               "and counted");
+  for (std::size_t k = 0; k < overloads.size(); ++k)
+    check::is_true(overloads.row[k] != 0, "row 0 is the one left out");
+  for (std::size_t r = 0; r < 3; ++r)
+    flags.ints[r] = flag::kIntegratedPrf | flag::kIntegratedSum;
   id.ints[3] = 2;
   bool refused = false;
   try {

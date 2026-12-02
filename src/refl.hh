@@ -80,6 +80,10 @@ constexpr std::int64_t kIntegratedPrf = 1 << 9;
 //: kIntegratedPrf, so those reflections never reach scaling.
 //: Another reflection's foreground over this one's background, or over its
 //: foreground: its neighbours masked (mxi_integrate, as DIALS's 3d_threaded).
+//: DIALS's Overloaded, read from reflection_table.h (1 December 2026): set by
+//: dials.integrate on a reflection with a count above the trusted range
+//: anywhere in its shoebox. Part of DIALS's BadShoebox.
+constexpr std::int64_t kOverloaded = 1 << 10;
 constexpr std::int64_t kOverlappedBg = 1 << 11;
 constexpr std::int64_t kOverlappedFg = 1 << 12;
 constexpr std::int64_t kForegroundIncludesBadPixels = 1 << 14;

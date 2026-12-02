@@ -194,6 +194,29 @@ crystals' whole background. Both mended, the same two crystals scale with a =
 0.98; insulin's sweep 0.95 1.06 1.09 1.13 1.23 1.20, where it was 0.66 0.92
 1.04 1.13 1.27 1.23. CC half as it was.
 
+## Overloads (1 December 2026)
+
+A reflection integration flags `overloaded` and did not sum -- a count above the
+trusted range in its foreground (`docs/integration.md`, "Overloads") -- is left
+out of scaling, and `mxi scale` says how many. That is what dials.scale does:
+its default combination takes only reflections both summed and profile fitted
+(`SumAndPrfIntensityReducer`), and DIALS's integration sums no foreground with
+a pixel missing. One overloaded only in its background was summed, and is
+kept. A reflection crossing a module gap is not this, and mxi still scales its
+fitted intensity. `mxi symmetry --scale-p1` and `mxi merge` take the same
+observations.
+
+The reason is measured: the fit around an overloaded core reads 0.3 to 0.93 of
+the truth as more of the profile is lost, 0.82 at the median on insulin with
+the top at 1000. On the same data, scaled with and without that top:
+
+    top      left out   observations   lowest shell: unique  completeness   Rmeas   CC1/2
+    33005        0         19974                      527        96.7       0.041   0.999
+    1000       334         19643                      481        88.3       0.044   0.999
+
+The strongest reflections are the ones lost, and with them some of the inner
+shell's completeness; Rmeas rises because they were the most accurate.
+
 ## Images left out: --exclude (23 October)
 
 ```sh

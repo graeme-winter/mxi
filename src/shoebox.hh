@@ -46,6 +46,11 @@ constexpr std::uint8_t kValid = 1 << 0;
 constexpr std::uint8_t kBackground = 1 << 1;
 constexpr std::uint8_t kForeground = 1 << 2;
 constexpr std::uint8_t kOverlapped = 1 << 3;
+//: mxi's own, not DIALS's: a voxel whose count was above the panel's trusted
+//: range (fill_row.hh). Set only beside a cleared kValid, so a box written in
+//: DIALS's convention (to_dials_convention, which zeroes an invalid voxel's
+//: mask) never carries it -- DIALS's bit 4 is BackgroundUsed.
+constexpr std::uint8_t kOverloaded = 1 << 4;
 } // namespace shoebox_mask
 
 //: An allocator that leaves what it makes as it found it: a vector of it

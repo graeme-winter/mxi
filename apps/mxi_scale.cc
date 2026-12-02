@@ -349,6 +349,10 @@ int run_scale(int argc, char **argv) {
       mxi::print("%zu pieces of reflections split by integration combined "
                  "with the others of their reflection\n",
                  data.partials_combined);
+    if (data.overloaded_left_out > 0)
+      mxi::print("%zu reflections left out with a count above the trusted "
+                 "range in the foreground, as dials.scale leaves them\n",
+                 data.overloaded_left_out);
     if (run.model.sweeps() == 1)
       mxi::print("Scaling model: %zu scale, %zu decay and %zu absorption "
                  "parameters, %zu in "

@@ -3,8 +3,9 @@
 // What an integration produced, in the tables a user reads to judge it: one
 // row per resolution shell, and overall, lowest and highest. Modelled on the
 // summaries dials.integrate prints, limited to what this program measures --
-// there is no overload or ice-ring column, because nothing here detects
-// either, and a column of zeroes would say that it had looked.
+// there is no ice-ring column, because nothing here detects one, and a column
+// of zeroes would say that it had looked. Overloads it does detect (since 1
+// December 2026: fill_row.hh), so they have a count, zero meaning none.
 
 #include <cstddef>
 #include <cstdint>
@@ -36,6 +37,8 @@ struct SummaryRow {
   std::size_t full = 0, partial = 0; //: partiality of at least 0.99, or less
   std::size_t summed = 0, fitted = 0;
   std::size_t bad_foreground = 0, bad_background = 0;
+  //: Flagged Overloaded: a count above the trusted range in the shoebox.
+  std::size_t overloaded = 0;
   //: Means over the reflections they apply to: background and I/sigma(sum)
   //: over the summed, I/sigma(prf) and CC prf over the fitted, RMSD XY over
   //: those with a centre of mass.

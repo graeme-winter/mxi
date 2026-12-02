@@ -135,6 +135,13 @@ struct IntegratedReflection {
   std::size_t n_foreground_overlapped = 0;
   std::size_t n_background_overlapped = 0;
   std::size_t n_background_bad = 0;
+  //: Voxels anywhere in the box whose count was above the trusted range
+  //: (shoebox_mask::kOverloaded), and those of them in the foreground. Each is
+  //: also counted as bad in its region above: an overload is a pixel with no
+  //: measurement in it. DIALS flags a reflection Overloaded for one anywhere
+  //: in its shoebox (OverloadChecker, parallel_integrator.h's inspect_pixels).
+  std::size_t n_overloaded = 0;
+  std::size_t n_foreground_overloaded = 0;
   std::size_t n_background = 0;
   std::size_t n_valid = 0;
   //: Why it failed, when it did.
@@ -203,7 +210,8 @@ double lorentz_polarization(const Beam &beam, const Goniometer &goniometer,
 //: ForegroundIncludesBadPixels and FailedDuringSummation, and is NOT marked
 //: IntegratedSum -- a sum over a foreground with pixels missing is not that
 //: reflection's intensity, since summation cannot put back what a gap took.
-//: A profile fit can, and flags itself separately.
+//: A profile fit can, and flags itself separately. A count above the trusted
+//: range is such a masked pixel, and also makes the reflection Overloaded.
 std::int64_t summation_flags(const IntegratedReflection &r);
 
 IntegratedReflection integrate_shoebox(Shoebox *box,

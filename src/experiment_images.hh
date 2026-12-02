@@ -84,6 +84,10 @@ struct ExperimentImages {
   std::size_t panels = 0;
   std::size_t image_fast = 0; // pixels across a row
   std::size_t image_slow = 0; // rows
+  // The first panel's trusted range, where the list gives one: a count
+  // outside it is no measurement, as dxtbx's mask has it.
+  bool has_trusted_range = false;
+  double trusted_min = 0.0, trusted_max = 0.0;
 
   std::int64_t images() const {
     return has_scan ? last_image - first_image + 1 : 0;

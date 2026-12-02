@@ -54,6 +54,9 @@ struct ScaleData {
   //: Pieces of split reflections merged into another, as dials.scale's
   //: "Combined N partial reflections with other partial reflections".
   std::size_t partials_combined = 0;
+  //: Reflections fitted but left out for a count above the trusted range in
+  //: the foreground (Overloaded and not summed), as dials.scale leaves them.
+  std::size_t overloaded_left_out = 0;
   std::vector<ScaleObservation> observation;
   std::vector<std::size_t> group; //: index into `unique`
   std::vector<Miller> unique;     //: the symmetry-unique index of each group

@@ -10,6 +10,20 @@ history on 20 October: four closed, nine rewritten to what is now true.
 
 ## Integration
 
+* **104.** **correctness -- The strongest spots are more peaked than their
+  reference profiles.** Found measuring overloads (1 December,
+  `docs/integration.md`, "Overloads"): on insulin with the trusted top at 1000,
+  the pixels above it held 2.7 times as much of each spot's counts as its
+  reference profile put there (3.2 at a top of 3000), and the fit around them
+  read (1 - lost by counts) / (1 - lost by the profile) of the truth for every
+  one, correlation 0.999. Overloaded reflections are left out of scaling, so it
+  costs nothing there; but the same mismatch would make a fit read wrong
+  wherever the profile is cut -- the gaps of item 2, read high -- and may bias
+  strong reflections' fits slightly even when whole. To find: whether the
+  references are broadened by the grid's sampling (render a reference onto a
+  strong spot's pixels and compare, as the profile model was compared), or the
+  spots sharpen with strength, or both; and whether references learned in
+  bins of intensity would follow them.
 * **80.** **output -- refinement's summary when sweeps are refined apart.** Each
   sweep's run (refine_apart) writes its own summary, but the joined file's
   mxi refine step keeps only "apart" and "groups": none of the per-sweep cells,
@@ -268,10 +282,6 @@ history on 20 October: four closed, nine rewritten to what is now true.
    `docs/integration.md`.
 * **6.** **correctness -- For a thin spot `xyzres.px` in z reports the foreground
    window.** `docs/integration.md`.
-* **7.** **capability -- No overload flag.** Overlapping reflections are now
-   found and each one's neighbours masked out of its background, flagged
-   overlapped_bg and overlapped_fg (`docs/integration.md`, "Several lattices,
-   and neighbours masked"); overloads are not flagged. `docs/integration.md`.
 * **8.** **decision -- Whether `--postrefine` should be the default**, and what it does
    to scaled intensities: it removes the z offset, at twice the integration
    time. `docs/integration.md`.
@@ -591,6 +601,15 @@ history on 20 October: four closed, nine rewritten to what is now true.
     skip, every one, as on 7 November (`-rs` says why any is skipped).
 ## Closed
 
+* **7.** **Closed, 1 December: overloads masked and flagged**
+    (github.com/graeme-winter/mxi/issues/1). The trusted range, read and
+    stored and used by nothing, now masks a count outside it in integration
+    (`src/fill_row.hh`) and in spot finding, as dxtbx and dials.find_spots do;
+    a reflection with one is flagged `overloaded`, not learned from, counted in
+    the summary and the report, and -- in the foreground -- left out of scaling,
+    as dials.scale leaves it. Byte for byte where nothing reaches the top.
+    The fit around an overloaded core reads 0.3 to 0.93 of the truth (item
+    104). `docs/integration.md`, "Overloads"; `docs/scaling.md`; `docs/spots.md`.
 * **89.** **Closed, 12 November: a Windows build, released in 1.3.0.** A zip
     of `mxi.exe` alone and a `win_amd64` wheel with the interface, built by
     `.github/workflows/windows.yml` -- clang-cl, vcpkg's static libraries --
@@ -814,8 +833,8 @@ Closed in the review of 20 October, against the code and the history:
   insulin, with no bad pixels, byte-identical. Data with them -- ferritin's, it
   may be -- integrate differently: its few far-high summed observations (a mean
   of +9.6 per cent against a median of +0.5) are worth rerunning
-  `mxeq equivalents` on. Overloads are still not masked: the trusted range is
-  not applied in integration.
+  `mxeq equivalents` on. Overloads are masked since 1 December 2026 (item 7,
+  closed: `docs/integration.md`, "Overloads").
 * **51.** **correctness -- A third of a data set not profile fitted.** On
   Graeme's 8BXT (2.8 million reflections to 1.18 A, sigma_m 0.047 degrees,
   Metal), summation 2.56 million and profile fitting 1.87 million -- 67 per cent,

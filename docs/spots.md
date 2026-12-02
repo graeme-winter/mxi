@@ -150,6 +150,28 @@ and after the last image those signal on `--hot-fraction` of them or more
 (0.25), from 100 images, are said, and with `--mask-hot` written to the output's
 untrusted regions. docs/mask.md, Hot pixels.
 
+## The trusted range
+
+A count outside the panel's trusted range, as the experiment list gives it, is
+masked before thresholding, as dials.find_spots masks it (dxtbx's
+`ImageSet::get_dynamic_mask`, both ends inclusive): it is made the bad pixel's
+marker, which the CPU, Metal and CUDA thresholds and `--gpu-force`'s narrowing
+all mask already, so no device code changed. A run that masked any says how
+many; one that masked none prints what it always did, and its table is the
+same byte for byte (insulin's 300 images). A spot whose core saturates keeps
+its wings, and is found from them; given only a master file, with no
+experiment list, nothing is masked but the markers. From 1 December 2026
+(github.com/graeme-winter/mxi/issues/1).
+
+What it costs, measured on insulin with the top set to 1000 (975 pixels
+masked): 12902 spots against 12915, the strongest few split by their masked
+cores; the strongest 2 per cent's centroids moved by a median of 0.06 px and
+0.09 images, the rest not at all; indexing 98.2 per cent either way, the cell
+the same to 0.001 A; refinement's RMSDs 0.2952 px, 0.2301 px, 0.2370 images
+against 0.2967, 0.2309, 0.2424 with it -- 2 per cent in z, the cell within
+0.001 A. Kept for agreement with dials.find_spots, so that either program's
+strong spots can follow the other's.
+
 ## Three dimensions, not one frame at a time
 
 A reflection is swept through the Ewald sphere over a degree or two and lands on

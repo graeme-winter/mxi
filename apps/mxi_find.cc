@@ -51,6 +51,7 @@
 #include "dext.hh"
 #include "experiment_images.hh"
 #include "expt.hh"
+#include "fill_row.hh"
 #include "histogram.hh"
 #include "log_mirror.hh"
 #include "output.hh"
@@ -540,10 +541,10 @@ private:
   void release() {
     if (data_ == nullptr)
       return;
-    // Spelled out for both builds. With the GPU compiled out, the dangling
-    // 'else' used here left a bare delete indented as though it belonged to
-    // the early return above it -- correct, and exactly the shape that gets
-    // edited wrongly by the next person to read it.
+      // Spelled out for both builds. With the GPU compiled out, the dangling
+      // 'else' used here left a bare delete indented as though it belonged to
+      // the early return above it -- correct, and exactly the shape that gets
+      // edited wrongly by the next person to read it.
 #ifdef MXI_GPU
     if (pinned_) {
       mxi::gpu::host_free(data_);
@@ -1061,6 +1062,8 @@ std::int32_t find_one(Options options, std::size_t index, mxi::Timing &timing,
   Chunk chunk;
   std::atomic<std::uint64_t> read{0};
   std::atomic<std::uint64_t> missing{0};
+  // Pixels above the trusted range, masked before thresholding.
+  std::atomic<std::uint64_t> overloaded{0};
   std::atomic<std::uint64_t> failed{0};
   // The first frame's error, said once at the end if no frame could be read.
   std::mutex first_error_mutex;
@@ -1134,6 +1137,26 @@ std::int32_t find_one(Options options, std::size_t index, mxi::Timing &timing,
             mxi::decompress::image(frame.data, frame.algorithm, frame.bit_depth,
                                    height, width, {pixels, bytes});
             mxi::series::apply_pixel_mask(frame, {pixels, bytes});
+            // A count outside the panel's trusted range is no measurement:
+            // made the bad pixel's marker, which every path below -- CPU,
+            // Metal, CUDA, --gpu-force's narrowing -- already masks. A
+            // saturated spot keeps its unsaturated wings, as in
+            // dials.find_spots (docs/spots.md, "The trusted range").
+            if (experiments.has_trusted_range) {
+              const auto mark = [&](auto typed) {
+                using Pixel = decltype(typed);
+                overloaded.fetch_add(
+                    mxi::mark_outside_trusted(
+                        reinterpret_cast<Pixel *>(pixels), height * width,
+                        mxi::trusted_counts<Pixel>(experiments.trusted_min,
+                                                   experiments.trusted_max))
+                        .overloaded);
+              };
+              if (frame.bit_depth == 16)
+                mark(std::uint16_t{});
+              else if (frame.bit_depth == 32)
+                mark(std::uint32_t{});
+            }
             const double d1 = mxi::Timing::now();
             t_decompress.add(d1 - d0);
             found.number = frame.number;
@@ -1343,6 +1366,13 @@ std::int32_t find_one(Options options, std::size_t index, mxi::Timing &timing,
                static_cast<std::uint64_t>(dispatched.size()),
                static_cast<std::uint64_t>(missing.load()),
                static_cast<std::uint64_t>(failed.load()));
+  // Said where there were any, and only then: a log of data with none is as
+  // it was.
+  if (overloaded.load() > 0)
+    mxi::print("%" PRIu64 " pixels above the trusted range, %.0f, masked "
+               "as dials.find_spots masks them\n",
+               static_cast<std::uint64_t>(overloaded.load()),
+               experiments.trusted_max);
   if (out_of_order > 0) {
     mxi::eprint("warning: %" PRIu64
                 " frames arrived after a later one and were "

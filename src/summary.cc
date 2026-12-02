@@ -33,6 +33,8 @@ struct Accumulator {
       ++row.bad_foreground;
     if (f & flag::kBackgroundIncludesBadPixels)
       ++row.bad_background;
+    if (f & flag::kOverloaded)
+      ++row.overloaded;
     if (f & flag::kIntegratedSum) {
       ++row.summed;
       background += in.background[i];
@@ -208,6 +210,7 @@ void print_summary(Stream out, const IntegrationSummary &s) {
         &SummaryRow::bad_foreground);
   count("with the background reaching a masked pixel",
         &SummaryRow::bad_background);
+  count("with a count above the trusted range", &SummaryRow::overloaded);
   value("mean background (counts/pixel)", &SummaryRow::background, "%.3f");
   value("mean I/sigma (summation)", &SummaryRow::isigma_sum, "%.2f");
   value("mean I/sigma (profile fitting)", &SummaryRow::isigma_prf, "%.2f");
