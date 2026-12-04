@@ -609,6 +609,70 @@ def build_parser() -> argparse.ArgumentParser:
         help="Friedel mates as different reflections, for data with a strong anomalous signal",
     )
 
+    pw = sub.add_parser(
+        "pairwise-r",
+        help="data sets scaled together, compared two at a time: each pair's R "
+        "by resolution shell, beside the R their sigmas alone predict, as "
+        "tables and as matrices on one colour scale",
+    )
+    pw.add_argument(
+        "files",
+        nargs="+",
+        metavar="FILE",
+        help="the scaled data: one .rflx, or the scaled .expt and .refl",
+    )
+    pw.add_argument(
+        "--shells", type=int, default=10, help="resolution shells, of equal counts (10)"
+    )
+    pw.add_argument(
+        "--min-common",
+        type=int,
+        default=20,
+        help="the fewest unique reflections a pair must share in a shell for an "
+        "R there (20)",
+    )
+    pw.add_argument(
+        "--anomalous", action="store_true", help="Friedel mates apart in merging"
+    )
+    pw.add_argument(
+        "--order",
+        choices=["file", "cluster"],
+        default="file",
+        help="the data sets in the file's order (file), or in an average-linkage "
+        "tree's on the R over all resolution, so groups that agree sit together "
+        "(cluster)",
+    )
+    pw.add_argument(
+        "--plot",
+        default=None,
+        help="also a figure, a matrix a shell and one over all resolution, every "
+        "one on one colour scale (.png, .pdf or .svg)",
+    )
+    pw.add_argument(
+        "--relative",
+        action="store_true",
+        help="draw R over the R the sigmas predict, not R: 1 is counting noise",
+    )
+    pw.add_argument(
+        "--scale",
+        nargs=2,
+        type=float,
+        default=None,
+        metavar=("LOW", "HIGH"),
+        help="the colour scale's limits, in what is drawn (R in per cent, or the "
+        "ratio); by default 0 to the largest value in any shell, so that two "
+        "figures can be given one scale",
+    )
+    pw.add_argument("--title", default=None, help="the figure's title")
+    pw.add_argument(
+        "--csv", default=None, help="also every pair in every shell to this file"
+    )
+    pw.add_argument(
+        "--no-matrices",
+        action="store_true",
+        help="the summary tables only, not a matrix a shell",
+    )
+
     i = sub.add_parser("inspect", help="describe a file without assuming its layout")
     i.add_argument("path")
 
@@ -743,6 +807,35 @@ def main(argv: list[str] | None = None) -> int:
         a = unique.load(args.expt_a, args.refl_a, names[0])
         b = unique.load(args.expt_b, args.refl_b, names[1])
         print(unique.compare(a, b, args.shells, args.csv))
+        return 0
+
+    if args.command == "pairwise-r":
+        from . import pairwise
+
+        if len(args.files) > 2:
+            raise SystemExit("pairwise-r takes one .rflx, or an .expt and its .refl")
+        if args.shells < 1:
+            raise SystemExit("--shells must be at least 1")
+        loaded = pairwise.load(*args.files)
+        result = pairwise.analyse(loaded, args.shells, args.min_common, args.anomalous)
+        order = pairwise.cluster_order(result) if args.order == "cluster" else None
+        print(pairwise.report(result, order, matrices=not args.no_matrices))
+        if args.csv:
+            pairwise.write_csv(result, args.csv)
+            print(f"\nWrote every pair in every shell to {args.csv}")
+        if args.plot:
+            low, high = pairwise.plot(
+                result,
+                args.plot,
+                order,
+                relative=args.relative,
+                limits=tuple(args.scale) if args.scale else None,
+                title=args.title,
+            )
+            print(
+                f"Wrote {args.plot}, every matrix on one scale, {low:g} to {high:g}"
+                + ("" if args.relative else " per cent")
+            )
         return 0
 
     if args.command == "mtz":

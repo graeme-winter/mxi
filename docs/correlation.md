@@ -178,3 +178,11 @@ dimension marked. Ward linkage as scipy's (the Lance-Williams update on
 distances) and the dendrogram's leaf order and brackets as scipy's dendrogram:
 on nine random points every merge to 1e-12 and the same leaves. On Graeme's 36
 crystals both dendrograms put each species together: 24-35, 0-11, 12-23.
+
+## Where in resolution the data sets differ
+
+mxi correlation says which crystals belong together, from one correlation a
+pair over all resolution. Scaled together, `mxeq pairwise-r scaled.rflx
+--plot pairwise.png --order cluster` shows where they differ: each pair's R
+in each resolution shell, beside the R the pair's sigmas predict, as one matrix
+a shell, every one on one colour scale (python/README.md).

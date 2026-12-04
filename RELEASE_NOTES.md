@@ -6,6 +6,16 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 
 ## Unreleased -- since 1.3.7
 
+**New**
+- mxeq pairwise-r: data sets scaled together -- crystals or sweeps -- compared
+  two at a time by resolution shell. Each is merged on its own, and each pair's
+  R, sum |I_i - I_j| over sum (|I_i| + |I_j|)/2 on the unique reflections both
+  have, no scale fitted, is given beside the R their sigmas alone predict.
+  Tables, a matrix a shell; --plot draws every shell's matrix and one over all
+  resolution on one colour scale (--scale to set it, --relative for R over its
+  prediction); --order cluster puts groups that agree together; --csv every
+  pair. The data sets are taken as consistently indexed.
+
 **Fixed**
 - The releases' mxi index ran its Fourier transform on one thread, whatever -j:
   vcpkg builds FFTW's threads into the library itself, and the build looked only

@@ -157,6 +157,13 @@ pointer, safe only while integration's threads were made afresh each call.
 `mxi process` hands its steps' tables on in memory, which was tried and taken
 out in November (docs/process.md, "What it writes", says what differs).
 
+**`mxeq pairwise-r`** (written 4 December on 1.3.5, carried onto 1.3.7 on 31 December) (python/src/mxeq/pairwise.py;
+python/README.md). Data sets scaled together, each merged alone, a pair's R a
+resolution shell beside the R its sigmas predict; a matrix a shell, all on one
+colour scale. Tested on planted answers only (a scale of 1.1, pure noise,
+isomorphous noise, two forms apart by resolution): not yet run on real
+multi-crystal data.
+
 **1 December, since 1.3.4: the trusted range applied** (github.com/graeme-winter/mxi/issues/1;
 `docs/integration.md`, "Overloads"; `docs/outstanding.md` 7 closed, 104
 opened). A count above it is masked in integration and spot finding, the

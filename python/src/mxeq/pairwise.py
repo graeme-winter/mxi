@@ -1,0 +1,551 @@
+"""Data sets scaled together, compared two at a time by resolution shell.
+
+Several crystals -- or sweeps -- scaled together are on one scale, so two of
+them that are isomorphous should agree within their errors, and two that are
+not disagree, most where the difference in structure shows: often at high
+resolution, sometimes in the low shells, where a change of solvent or cell
+shows first. One number a pair for the whole data hides that; a matrix a shell,
+every matrix on one colour scale, shows it.
+
+Each data set is merged on its own -- inverse-variance means over the space
+group's equivalents, Friedel mates together unless --anomalous -- and for each
+pair, over the unique reflections both have in a shell,
+
+    R_ij = sum |I_i - I_j| / sum (|I_i| + |I_j|) / 2
+
+No scale is fitted between the two: they were scaled together, and a
+difference of scale is part of what is to be seen. The denominator takes the
+magnitudes: with signed intensities, a shell of weak data has a denominator
+near zero and R without bound, which would set the colour scale; with
+magnitudes, two data sets of pure noise read R = sqrt 2, 141 per cent, and
+data with signal read as the usual R.
+
+Each pair's R is also given as the R its sigmas alone predict, if the two were
+the same crystal measured twice -- the mean |difference| of two Gaussians,
+sqrt(2/pi) sqrt(sigma_i^2 + sigma_j^2), over the same denominator. R well above
+it is a difference between the crystals (or their scaling); R at it is
+counting noise, and says nothing of isomorphism. --relative draws the ratio.
+
+Resolution comes from the experiments' cells, the mean of their reciprocal
+metrics, not from the d column, so that a reflection is in one shell for every
+pair. Shells hold equal numbers of the unique reflections any data set has.
+The data sets are assumed consistently indexed: no operator is searched for.
+
+    mxeq pairwise-r scaled.rflx
+    mxeq pairwise-r scaled.expt scaled.refl --shells 8 --plot pairwise.png
+"""
+
+from __future__ import annotations
+
+import math
+import os
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from . import equivalents as eq
+from . import expt as expt_module
+from . import refl
+
+#: E|x| for x Gaussian of unit variance.
+ROOT_2_OVER_PI = math.sqrt(2.0 / math.pi)
+
+
+@dataclass
+class DataSet:
+    index: int  # the experiment's, as the table's id column numbers it
+    name: str
+    hkl: np.ndarray
+    intensity: np.ndarray
+    variance: np.ndarray
+
+
+@dataclass
+class Loaded:
+    hall: str
+    data_sets: list[DataSet]
+    #: The mean of the data sets' reciprocal metrics, A^T A: 1/d^2 = h^T G h.
+    metric: np.ndarray
+    notes: list[str] = field(default_factory=list)
+
+
+def _names(doc: dict) -> list[str]:
+    """Each experiment's images, as a short name, or "" where there are none."""
+    imagesets = doc.get("imageset", []) or []
+    scans = doc.get("scan", []) or []
+    out = []
+    for e in doc.get("experiment", []):
+        name = ""
+        i = e.get("imageset")
+        if isinstance(i, int) and 0 <= i < len(imagesets):
+            s = imagesets[i] or {}
+            path = s.get("template") or ""
+            if not path and s.get("images"):
+                path = s["images"][0]
+            name = os.path.basename(str(path))
+        j = e.get("scan")
+        if name and isinstance(j, int) and 0 <= j < len(scans):
+            r = scans[j].get("image_range")
+            if r and len(r) == 2:
+                name += f" {r[0]}-{r[1]}"
+        out.append(name)
+    return out
+
+
+def load(expt_path: str, refl_path: str | None = None) -> Loaded:
+    """Scaled data: one .rflx, or an .expt and its .refl.
+
+    Observations as merging takes them, as `mxeq unique` does:
+    intensity.scale.value over inverse_scale_factor, flagged scaled and not an
+    outlier or excluded."""
+    from . import rflx
+
+    if refl_path is None and not rflx.is_hdf5(expt_path):
+        raise ValueError(
+            f"{expt_path} is not a .rflx: give the scaled .expt and its .refl"
+        )
+    refl_path = refl_path or expt_path
+    e = expt_module.load(expt_path)
+    try:
+        names = _names(rflx.experiments_dict(expt_path))
+    except Exception:  # a name is a courtesy; the numbers do not need it
+        names = []
+    t = refl.load(refl_path)
+    c = t.columns
+    for name in (
+        "miller_index",
+        "intensity.scale.value",
+        "intensity.scale.variance",
+        "inverse_scale_factor",
+    ):
+        if name not in c:
+            raise ValueError(f"{refl_path} has no {name}: is it scaled?")
+    if "id" not in c:
+        raise ValueError(f"{refl_path} has no id column, to tell the data sets apart")
+
+    flags = (
+        np.asarray(c["flags"]).astype(np.int64)
+        if "flags" in c
+        else np.zeros(t.nrows, np.int64)
+    )
+    keep = (flags & (eq.OUTLIER_IN_SCALING | eq.EXCLUDED_FOR_SCALING)) == 0
+    if np.any(flags & eq.SCALED):
+        keep &= (flags & eq.SCALED) != 0
+    isf = np.asarray(c["inverse_scale_factor"], float).ravel()
+    value = np.asarray(c["intensity.scale.value"], float).ravel()
+    var = np.asarray(c["intensity.scale.variance"], float).ravel()
+    keep &= (isf > 0) & (var > 0) & np.isfinite(value)
+    ids = np.asarray(c["id"]).astype(np.int64).ravel()
+    hkl = np.asarray(c["miller_index"]).reshape(-1, 3).astype(np.int64)
+
+    notes = []
+    halls = set()
+    metrics = []
+    data_sets = []
+    for i in np.unique(ids[keep]):
+        i = int(i)
+        if i < 0 or i >= len(e):
+            notes.append(f"rows with id {i}, which names no experiment, left out")
+            continue
+        crystal = e[i].crystal
+        if crystal is None or not crystal.hall:
+            notes.append(f"experiment {i} has no crystal with a space group: left out")
+            continue
+        halls.add(crystal.hall.strip())
+        a = crystal.setting
+        metrics.append(a.T @ a)
+        rows = keep & (ids == i)
+        data_sets.append(
+            DataSet(
+                i,
+                names[i] if i < len(names) else "",
+                hkl[rows],
+                value[rows] / isf[rows],
+                var[rows] / isf[rows] ** 2,
+            )
+        )
+    if len(data_sets) < 2:
+        raise ValueError(
+            f"{refl_path} has {len(data_sets)} data set with scaled observations: "
+            "pairwise R needs at least two scaled together"
+        )
+    if len(halls) > 1:
+        raise ValueError(
+            "the data sets are in different space groups ("
+            + ", ".join(sorted(halls))
+            + "): scaled together, they should share one"
+        )
+    return Loaded(halls.pop(), data_sets, np.mean(metrics, axis=0), notes)
+
+
+def _decode(keys: np.ndarray) -> np.ndarray:
+    """The Miller index equivalents.asu_keys encoded, back from its key."""
+    mask = (1 << 11) - 1
+    return (
+        np.column_stack(((keys >> 22) & mask, (keys >> 11) & mask, keys & mask)) - 1024
+    )
+
+
+@dataclass
+class Merged:
+    keys: np.ndarray  # (U,) the unique reflections any data set has, sorted
+    intensity: np.ndarray  # (U, N), NaN where a data set has none
+    variance: np.ndarray  # (U, N), of the mean
+    inverse_d2: np.ndarray  # (U,)
+
+
+def merge(loaded: Loaded, anomalous: bool = False) -> Merged:
+    """Each data set merged on its own, into one matrix over the unique
+    reflections any of them has."""
+    n_sets = len(loaded.data_sets)
+    keys = [eq.asu_keys(s.hkl, loaded.hall, anomalous) for s in loaded.data_sets]
+    union = np.unique(np.concatenate(keys))
+    intensity = np.full((len(union), n_sets), np.nan)
+    variance = np.full((len(union), n_sets), np.nan)
+    for j, (k, s) in enumerate(zip(keys, loaded.data_sets)):
+        unique, inverse = np.unique(k, return_inverse=True)
+        w = 1.0 / s.variance
+        sw = np.bincount(inverse, weights=w)
+        rows = np.searchsorted(union, unique)
+        intensity[rows, j] = np.bincount(inverse, weights=w * s.intensity) / sw
+        variance[rows, j] = 1.0 / sw
+    h = _decode(union).astype(float)
+    inverse_d2 = np.einsum("ni,ij,nj->n", h, loaded.metric, h)
+    return Merged(union, intensity, variance, inverse_d2)
+
+
+def shell_edges(inverse_d2: np.ndarray, n: int) -> np.ndarray:
+    """Edges in 1/d^2 of n shells of equal counts, low resolution first."""
+    edges = np.quantile(inverse_d2, np.linspace(0.0, 1.0, n + 1))
+    edges[0], edges[-1] = inverse_d2.min(), inverse_d2.max()
+    return edges
+
+
+@dataclass
+class Result:
+    labels: list[str]  # each data set's experiment number
+    names: list[str]
+    #: (S,) shells' d limits, low resolution first
+    d_max: np.ndarray
+    d_min: np.ndarray
+    #: (S + 1, N, N): every shell, then all of them pooled. NaN on the diagonal
+    #: and where a pair has fewer than min_common reflections in common.
+    r: np.ndarray
+    expected: np.ndarray
+    common: np.ndarray  # reflections in common, int
+    unique: np.ndarray  # (S + 1, N): each data set's unique reflections
+    min_common: int
+    anomalous: bool
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def relative(self) -> np.ndarray:
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return self.r / self.expected
+
+
+def pairwise(merged: Merged, n_shells: int = 10) -> tuple[np.ndarray, ...]:
+    """The sums each pair's R is made of, shell by shell: the |differences|,
+    the half sums of magnitudes, the differences sigmas predict, and the counts.
+    Each (S, N, N), symmetric, zero on the diagonal."""
+    present = np.isfinite(merged.intensity)
+    i_all = np.where(present, merged.intensity, 0.0)
+    v_all = np.where(present, merged.variance, 0.0)
+    edges = shell_edges(merged.inverse_d2, n_shells)
+    shell = np.clip(
+        np.searchsorted(edges, merged.inverse_d2, side="right") - 1, 0, n_shells - 1
+    )
+    n_sets = merged.intensity.shape[1]
+    num = np.zeros((n_shells, n_sets, n_sets))
+    den = np.zeros_like(num)
+    noise = np.zeros_like(num)
+    count = np.zeros((n_shells, n_sets, n_sets), dtype=np.int64)
+    for s in range(n_shells):
+        rows = shell == s
+        p, x, v = present[rows], i_all[rows], v_all[rows]
+        ax = np.abs(x)
+        for i in range(n_sets - 1):
+            both = p[:, i : i + 1] & p[:, i + 1 :]
+            d = np.where(both, np.abs(x[:, i : i + 1] - x[:, i + 1 :]), 0.0).sum(0)
+            m = np.where(both, 0.5 * (ax[:, i : i + 1] + ax[:, i + 1 :]), 0.0).sum(0)
+            e = np.where(
+                both, ROOT_2_OVER_PI * np.sqrt(v[:, i : i + 1] + v[:, i + 1 :]), 0.0
+            ).sum(0)
+            n = both.sum(0)
+            for out, value in ((num, d), (den, m), (noise, e), (count, n)):
+                out[s, i, i + 1 :] = value
+                out[s, i + 1 :, i] = value
+    return edges, shell, num, den, noise, count
+
+
+def analyse(
+    loaded: Loaded, n_shells: int = 10, min_common: int = 20, anomalous: bool = False
+) -> Result:
+    merged = merge(loaded, anomalous)
+    edges, shell, num, den, noise, count = pairwise(merged, n_shells)
+    # All shells pooled: the sums added, so that the whole is the ratio of the
+    # totals and not a mean of ratios.
+    num = np.concatenate([num, num.sum(0, keepdims=True)])
+    den = np.concatenate([den, den.sum(0, keepdims=True)])
+    noise = np.concatenate([noise, noise.sum(0, keepdims=True)])
+    count = np.concatenate([count, count.sum(0, keepdims=True)])
+    ok = (count >= max(min_common, 1)) & (den > 0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        r = np.where(ok, num / den, np.nan)
+        expected = np.where(ok, noise / den, np.nan)
+    present = np.isfinite(merged.intensity)
+    unique = np.array(
+        [present[shell == s].sum(0) for s in range(n_shells)] + [present.sum(0)]
+    )
+    with np.errstate(divide="ignore"):
+        d = 1.0 / np.sqrt(edges)
+    return Result(
+        labels=[str(s.index) for s in loaded.data_sets],
+        names=[s.name for s in loaded.data_sets],
+        d_max=d[:-1],
+        d_min=d[1:],
+        r=r,
+        expected=expected,
+        common=count,
+        unique=unique,
+        min_common=min_common,
+        anomalous=anomalous,
+        notes=list(loaded.notes),
+    )
+
+
+def cluster_order(result: Result) -> np.ndarray:
+    """The data sets in the order of an average-linkage tree on the pooled R,
+    so that groups that agree sit together in every matrix. A pair with too
+    little in common counts as the worst pair there is."""
+    from scipy.cluster.hierarchy import leaves_list, linkage
+    from scipy.spatial.distance import squareform
+
+    r = result.r[-1].copy()
+    n = len(r)
+    if n < 3:
+        return np.arange(n)
+    finite = r[np.isfinite(r)]
+    worst = float(finite.max()) if finite.size else 1.0
+    r = np.where(np.isfinite(r), r, worst)
+    np.fill_diagonal(r, 0.0)
+    r = 0.5 * (r + r.T)
+    return leaves_list(linkage(squareform(r, checks=False), method="average"))
+
+
+def _shell_label(result: Result, s: int) -> str:
+    if s == len(result.d_max):
+        return f"all, {result.d_max[0]:.2f}-{result.d_min[-1]:.2f} A"
+    return f"{result.d_max[s]:.2f}-{result.d_min[s]:.2f} A"
+
+
+def _median(x) -> float:
+    x = np.asarray(x)[np.isfinite(x)]
+    return float(np.median(x)) if x.size else float("nan")
+
+
+def _pct(x: float, width: int = 6) -> str:
+    return f"{100.0 * x:{width}.1f}" if np.isfinite(x) else " " * (width - 1) + "-"
+
+
+def report(result: Result, order=None, matrices: bool = True) -> str:
+    n = len(result.labels)
+    order = np.arange(n) if order is None else np.asarray(order)
+    iu = np.triu_indices(n, 1)
+    out = [
+        f"{n} data sets scaled together, {n * (n - 1) // 2} pairs, "
+        f"{len(result.d_max)} shells of equal counts"
+        + (", Friedel mates apart" if result.anomalous else ""),
+        "R_ij = sum |I_i - I_j| / sum (|I_i| + |I_j|)/2 over the unique "
+        "reflections both have; no scale fitted",
+        "R expected: from the sigmas alone, were the two the same crystal "
+        "measured twice; pure noise reads 141 per cent",
+    ]
+    out += [f"note: {note}" for note in result.notes]
+    out += ["", "Data sets"]
+    out.append(f"  {'#':>4} {'unique':>8} {'R to the rest':>14}  images")
+    for i in range(n):
+        others = np.delete(result.r[-1, i], i)
+        out.append(
+            f"  {result.labels[i]:>4} {result.unique[-1, i]:8d} "
+            f"{_pct(_median(others), 14)}  {result.names[i]}"
+        )
+    out.append("  (R to the rest: the median, in per cent, over all resolution)")
+
+    out += ["", "By shell, per cent: medians over the pairs, the range of R"]
+    out.append(
+        f"  {'shell':>22} {'pairs':>6} {'common':>7} {'R':>6} {'min':>6} "
+        f"{'max':>6} {'R exp':>6} {'R/Rexp':>7}"
+    )
+    for s in range(len(result.d_max) + 1):
+        r = result.r[s][iu]
+        ok = np.isfinite(r)
+        ratio = _median(result.relative[s][iu])
+        out.append(
+            f"  {_shell_label(result, s):>22} {int(ok.sum()):6d} "
+            f"{int(np.median(result.common[s][iu])):7d} {_pct(_median(r))} "
+            f"{_pct(np.min(r[ok]) if ok.any() else np.nan)} "
+            f"{_pct(np.max(r[ok]) if ok.any() else np.nan)} "
+            f"{_pct(_median(result.expected[s][iu]))} "
+            + (f"{ratio:7.2f}" if np.isfinite(ratio) else "      -")
+        )
+    if not matrices:
+        return "\n".join(out)
+
+    out += [
+        "",
+        "R, per cent, each shell (- on the diagonal, or fewer than "
+        f"{result.min_common} reflections in common)",
+    ]
+    head = "  " + " " * 5 + "".join(f"{result.labels[j]:>6}" for j in order)
+    for s in range(len(result.d_max) + 1):
+        out += ["", f"  {_shell_label(result, s)}", head]
+        for i in order:
+            out.append(
+                f"  {result.labels[i]:>5}"
+                + "".join(_pct(result.r[s, i, j]) for j in order)
+            )
+    return "\n".join(out)
+
+
+def write_csv(result: Result, path: str) -> None:
+    n = len(result.labels)
+    with open(path, "w") as f:
+        f.write("shell,d_max,d_min,i,j,common,r,r_expected\n")
+        for s in range(len(result.d_max) + 1):
+            if s < len(result.d_max):
+                label, hi, lo = str(s + 1), result.d_max[s], result.d_min[s]
+            else:
+                label, hi, lo = "all", result.d_max[0], result.d_min[-1]
+            for i in range(n):
+                for j in range(i + 1, n):
+                    f.write(
+                        f"{label},{hi:.4f},{lo:.4f},{result.labels[i]},"
+                        f"{result.labels[j]},{result.common[s, i, j]},"
+                        f"{result.r[s, i, j]:.6g},{result.expected[s, i, j]:.6g}\n"
+                    )
+
+
+#: One hue, light to dark, for a magnitude: the reference palette's blue ramp.
+RAMP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
+MISSING = "#d9d9d9"  # fewer than min_common in common: a gray no blue reaches
+
+
+def _nice_ceiling(x: float) -> float:
+    if not np.isfinite(x) or x <= 0:
+        return 1.0
+    step = 10 ** math.floor(math.log10(x))
+    for m in (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10):
+        if m * step >= x:
+            return m * step
+    return 10 * step
+
+
+def plot(
+    result: Result,
+    path: str,
+    order=None,
+    relative: bool = False,
+    limits: tuple[float, float] | None = None,
+    title: str | None = None,
+) -> tuple[float, float]:
+    """A matrix a shell, and all resolution first, every one on one colour
+    scale: by default from zero to the largest value in any of them. Returns
+    the scale's limits, in the units drawn."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap, ListedColormap, Normalize
+
+    n = len(result.labels)
+    order = np.arange(n) if order is None else np.asarray(order)
+    values = result.relative if relative else 100.0 * result.r
+    values = values[:, order][:, :, order]
+    if limits is None:
+        finite = values[np.isfinite(values)]
+        limits = (0.0, _nice_ceiling(float(finite.max()) if finite.size else 1.0))
+    norm = Normalize(*limits)
+    cmap = LinearSegmentedColormap.from_list("ramp", RAMP).with_extremes(
+        bad=MISSING, over=RAMP[-1], under=RAMP[0]
+    )
+
+    panels = [len(result.d_max)] + list(range(len(result.d_max)))
+    cols = math.ceil(math.sqrt(len(panels)))
+    rows = math.ceil(len(panels) / cols)
+    size = 2.6 if n <= 24 else 3.4
+    fig, axes = plt.subplots(
+        rows,
+        cols,
+        figsize=(cols * size + 1.2, rows * size + 0.8),
+        squeeze=False,
+        constrained_layout=True,
+    )
+    edge = 1.0 if n <= 40 else 0.0
+    labels = [result.labels[i] for i in order]
+    tick_step = max(1, math.ceil(n / 16))
+    diagonal = np.where(np.eye(n, dtype=bool), 1.0, np.nan)
+    mesh = None
+    for ax, s in zip(axes.flat, panels):
+        mesh = ax.pcolormesh(
+            np.ma.masked_invalid(values[s]),
+            cmap=cmap,
+            norm=norm,
+            edgecolors="white",
+            linewidth=edge,
+        )
+        ax.pcolormesh(
+            diagonal,
+            cmap=ListedColormap(["white"]),
+            edgecolors="white",
+            linewidth=edge,
+        )
+        ax.set_xlim(0, n)
+        ax.set_ylim(n, 0)
+        ax.set_aspect("equal")
+        ticks = np.arange(0, n, tick_step)
+        ax.set_xticks(ticks + 0.5)
+        ax.set_yticks(ticks + 0.5)
+        ax.set_xticklabels([labels[t] for t in ticks], fontsize=7)
+        ax.set_yticklabels([labels[t] for t in ticks], fontsize=7)
+        ax.tick_params(length=0)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        ax.set_title(_shell_label(result, s), fontsize=9, color="#333333")
+        if n <= 10:
+            for a in range(n):
+                for b in range(n):
+                    v = values[s, a, b]
+                    if a == b or not np.isfinite(v):
+                        continue
+                    dark = norm(v) > 0.55
+                    ax.text(
+                        b + 0.5,
+                        a + 0.5,
+                        f"{v:.2f}" if relative else f"{v:.0f}",
+                        ha="center",
+                        va="center",
+                        fontsize=6,
+                        color="white" if dark else "#1a1a1a",
+                    )
+    for ax in list(axes.flat)[len(panels) :]:
+        ax.set_visible(False)
+    bar = fig.colorbar(
+        mesh, ax=axes, shrink=0.6, extend="max" if limits[0] <= 0 else "both"
+    )
+    bar.set_label(
+        "R / R expected from the sigmas" if relative else "R, per cent", fontsize=9
+    )
+    bar.outline.set_visible(False)
+    fig.suptitle(
+        title
+        or (
+            "Pairwise R over R expected, by resolution, one colour scale"
+            if relative
+            else "Pairwise R by resolution, one colour scale"
+        ),
+        fontsize=11,
+    )
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return limits

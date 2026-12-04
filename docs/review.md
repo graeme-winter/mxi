@@ -105,7 +105,8 @@ each boundary -- `mxeq check strong|indexed|refined|integrated|scaled <dials>
 <this>` -- and explains where integrations differ; with no second program,
 `mxeq equivalents` measures integration's bias against the data's own
 equivalents, and `mxeq unique` compares two scaled data sets one unique
-reflection at a time. It needs no cctbx.
+reflection at a time, and `mxeq pairwise-r` data sets scaled together, a pair's
+R a resolution shell. It needs no cctbx.
 
 On the 3600 images of an EIGER2 XE 16M sweep -- `ins10_1.nxs` of
 https://zenodo.org/records/8376818 -- on an M4 Max MacBook, the chain from the

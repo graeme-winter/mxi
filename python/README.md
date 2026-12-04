@@ -111,6 +111,39 @@ what merging uses, `intensity.scale.value` over `inverse_scale_factor`; the
 second data set is reindexed by whichever lattice operator makes the two agree
 best. `--csv` writes every matched reflection.
 
+## Data sets scaled together, two at a time
+
+`mxeq pairwise-r scaled.rflx --plot pairwise.png` -- or the scaled `.expt` and
+`.refl` -- takes every data set (experiment) scaling put on one scale, merges
+each on its own, and gives for each pair, in each resolution shell,
+
+    R_ij = sum |I_i - I_j| / sum (|I_i| + |I_j|) / 2
+
+over the unique reflections both have. No scale is fitted between the two --
+they were scaled together, and a difference of scale is part of what is to be
+seen. The magnitudes in the denominator keep a shell of weak data bounded: two
+data sets of pure noise read sqrt 2, 141 per cent. Beside each R is the R the
+two data sets' sigmas predict were they one crystal measured twice,
+sqrt(2/pi) sqrt(sigma_i^2 + sigma_j^2) over the same denominator: R at its
+prediction is counting noise, and only R above it is a difference between the
+crystals. Shells hold equal numbers of unique reflections, their resolution
+from the experiments' mean cell, so that a reflection is in one shell for
+every pair.
+
+The text gives each data set's median R to the rest, a line a shell (the
+pairs' median R and its range, and the median prediction), and a matrix a
+shell (`--no-matrices` leaves them out). `--plot` draws a matrix for all
+resolution and one a shell, every one on one colour scale, from zero to the
+largest R in any of them unless `--scale LOW HIGH` sets it, so that two runs'
+figures can be read against each other; `--relative` draws R over its
+prediction instead. `--order cluster` orders the data sets by an
+average-linkage tree on the R over all resolution, so that groups that agree
+sit together; `--csv` writes every pair in every shell. The data sets are
+assumed consistently indexed -- mxi symmetry or dials.cosym has seen to that --
+and no reindexing is searched for. `mxi correlation` finds which crystals
+belong together from their correlations; this shows where, in resolution, they
+differ.
+
 ## The background against resolution
 
 `mxeq background integrated.expt integrated.refl -o background.png` takes each
