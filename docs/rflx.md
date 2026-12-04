@@ -79,6 +79,25 @@ groups, joined in order, each row's experiment by its `id`. The earlier layouts
 the HANDOVER describes (its section 6), and DIALS's own HDF5 `.refl`, are not
 read: those, if wanted, come later and deliberately, through the converter.
 
+### Where the images are: relative names
+
+An image set's file names -- `template`, a still's `images`, `mask`, `gain`,
+`pedestal`, `dx`, `dy` -- are read and written as dxtbx reads them, in a .rflx
+and an .expt alike (github.com/graeme-winter/mxi/issues/5; `src/image_paths.hh`).
+A relative name is the directory of the file it is in, not the working
+directory's: `"../data/x_master.h5"` in `A/imported.expt` is `data/x_master.h5`
+from the top, whichever directory a program is run from. Read, every name is
+made absolute in memory; written, a name that was relative is written relative
+to the new file's directory, and an absolute one as it was -- so a processing
+directory that came with relative names keeps them, and can be moved or shared
+with its data. `mxi combine A/integrated.rflx B/integrated.rflx` writes
+`data/...` into `./combined.rflx`, not the inputs' `../data/...`. URLs are left
+alone, and a name that nothing relative reaches (another drive on Windows) is
+written absolute. Lexically, both ways, as `os.path.abspath`: never through the
+file system's links. mxi import writes absolute names, as before. Through 1.3.5
+mxi took the stored string as it was -- right only when run from the file's own
+directory -- and copied it unchanged into every output.
+
 ## Compression
 
 Numbers -- integers and floating point, datasets of 256 elements or more,

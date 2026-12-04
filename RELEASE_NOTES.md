@@ -4,6 +4,21 @@ Newest first. Each release lists first what changes results or commands -- a
 default changed, an option renamed or gone -- then what is new, then what is
 fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 
+## Unreleased
+
+**Fixed**
+- Relative image paths in an .expt or .rflx are read as dxtbx reads them
+  (graeme-winter/mxi#5): against the directory of the file they are in, not
+  the working directory. `mxi find A/imported.expt`, its template
+  `../data/x_master.h5`, had opened `./../data/x_master.h5` from wherever it
+  was run; mxi integrate likewise. And every program writing an experiment
+  list -- index, refine, integrate, symmetry, scale, convert, combine, split,
+  untrusted -- had copied a relative name unchanged into an output in another
+  directory, where it no longer led to the images. A name read relative is now
+  written relative to the output's own directory; an absolute one, a URL, and
+  `-x` (find) and `--images` (integrate) are as before (docs/rflx.md, "Where
+  the images are: relative names").
+
 ## 1.3.5 -- 2 December 2026
 
 **Changed: results, where a pixel exceeds the trusted range**

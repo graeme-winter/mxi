@@ -133,6 +133,16 @@ For a new session to pick up from. `docs/outstanding.md` is the list of open wor
 flight and how the work is done here. People follow this project: keep the
 README, `docs/review.md` and this handover true as things change.
 
+**4 December, since 1.3.5: relative image paths** (graeme-winter/mxi#5,
+docs/rflx.md "Where the images are: relative names"; `src/image_paths.hh`).
+An image set's relative names are resolved against the file's directory where
+a document is read (read_experiment_document, rflx::read_experiments), so in
+memory every name is absolute; the image set notes which were relative, and
+every writer (rflx::write, write_outputs, write_experiment_document) writes
+those relative to its own file and takes the note out. An .expt is never
+written by json::dump_file alone. The scratch files of index, refine and
+integrate's per-sweep runs go through the same, so they round-trip.
+
 **1 December, since 1.3.4: the trusted range applied** (github.com/graeme-winter/mxi/issues/1;
 `docs/integration.md`, "Overloads"; `docs/outstanding.md` 7 closed, 104
 opened). A count above it is masked in integration and spot finding, the

@@ -260,7 +260,7 @@ std::int32_t refine_apart(const Arguments &args,
     for (const char *kind :
          {"beam", "detector", "goniometer", "scan", "imageset"})
       share_identical(&own, kind);
-    json::dump_file(in_expt, own);
+    write_experiment_document(in_expt, own);
     std::vector<std::int64_t> local(n, -1);
     for (std::size_t k = 0; k < members.size(); ++k)
       local[members[k]] = static_cast<std::int64_t>(k);

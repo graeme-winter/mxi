@@ -4,6 +4,7 @@
 #include "rflx.hh"
 
 #include "hdf5_handle.hh"
+#include "image_paths.hh"
 
 #ifdef MXI_HAVE_BITSHUFFLE
 extern "C" {
@@ -1089,7 +1090,7 @@ void write_outputs(const Outputs &out, const json::Value *experiments,
   if (!out.rflx.empty())
     write(out.rflx, experiments, reflections, creator, false, summary);
   if (!out.expt.empty() && experiments)
-    json::dump_file(out.expt, *experiments);
+    json::dump_file(out.expt, for_writing(*experiments, out.expt));
   if (!out.refl.empty() && reflections)
     write_reflections(out.refl, *reflections);
 }
@@ -1149,7 +1150,11 @@ std::optional<json::Value> read_experiments(const std::string &path) {
   if (!is_group(file.get(), "experiments"))
     return std::nullopt;
   H g(H5Gopen2(file.get(), "experiments", H5P_DEFAULT), H5Gclose);
-  return read_group(g.get());
+  // Its image sets' relative names against the file's directory, as dxtbx
+  // reads them (image_paths.hh).
+  json::Value tree = read_group(g.get());
+  resolve_image_paths(tree, path);
+  return tree;
 }
 
 std::optional<Table> read_reflections(const std::string &path,
@@ -1281,7 +1286,8 @@ void write(const std::string &path, const json::Value *experiments,
                              H5P_DEFAULT, H5P_DEFAULT),
                   "creating /experiments"),
           H5Gclose);
-      write_dict(g.get(), experiments->as_object());
+      // Names read as relative, relative to this file (image_paths.hh).
+      write_dict(g.get(), for_writing(*experiments, path).as_object());
     }
     if (reflections)
       write_table(file.get(), *reflections);

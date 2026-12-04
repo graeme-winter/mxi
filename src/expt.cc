@@ -1,4 +1,5 @@
 #include "expt.hh"
+#include "image_paths.hh"
 
 #include "rflx.hh"
 
@@ -349,7 +350,11 @@ json::Value read_experiment_document(const std::string &path) {
       throw std::runtime_error(path + " holds no experiment list");
     return std::move(*tree);
   }
-  return json::parse_file(path);
+  // Its image sets' relative names against the file's directory, as dxtbx
+  // reads them (image_paths.hh); a .rflx's are, by rflx::read_experiments.
+  json::Value document = json::parse_file(path);
+  resolve_image_paths(document, path);
+  return document;
 }
 
 ExperimentList read_experiments(const std::string &path) {
@@ -602,8 +607,13 @@ json::Value experiments_to_json(const ExperimentList &list) {
   return json::Value(std::move(out));
 }
 
+void write_experiment_document(const std::string &path,
+                               const json::Value &document) {
+  json::dump_file(path, for_writing(document, path));
+}
+
 void write_experiments(const std::string &path, const ExperimentList &list) {
-  json::dump_file(path, experiments_to_json(list));
+  write_experiment_document(path, experiments_to_json(list));
 }
 
 json::Value join_experiment_lists(const std::vector<json::Value> &lists) {
