@@ -168,6 +168,7 @@ add_library(mxi
   src/predict.cc
   src/json.cc
   src/expt.cc
+  src/image_paths.cc
   src/refl.cc
   src/rflx.cc
   src/cosym.cc
@@ -565,6 +566,7 @@ add_executable(mxi_tests
   tests/test_lattice.cc
   tests/test_laue.cc
   tests/test_rflx.cc
+  tests/test_image_paths.cc
   tests/test_cosym.cc
   tests/test_views.cc
   tests/test_processing.cc

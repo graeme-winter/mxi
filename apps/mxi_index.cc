@@ -286,7 +286,7 @@ std::int32_t index_apart(const Arguments &args,
     const std::string in_expt = stem + ".in.expt", in_refl = stem + ".in.refl",
                       got = stem + ".rflx";
     made.insert(made.end(), {in_expt, in_refl, got});
-    json::dump_file(in_expt, slice_experiment_list(document, i));
+    write_experiment_document(in_expt, slice_experiment_list(document, i));
     std::vector<std::size_t> rows;
     for (std::size_t r = 0; r < strong.nrows; ++r)
       if (id.integer(r) == static_cast<std::int64_t>(i))

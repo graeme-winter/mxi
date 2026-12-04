@@ -127,6 +127,8 @@ struct ExperimentList {
 
 //: The experiment list's JSON tree, from an .expt or a .rflx's /experiments
 //: (docs/rflx.md), told by what the file is; a .rflx without one refused.
+//: Its image sets' relative names made absolute against the file's directory,
+//: as dxtbx reads them (image_paths.hh).
 json::Value read_experiment_document(const std::string &path);
 
 //: A fresh experiment identifier, a random UUID as dxtbx makes them: for an
@@ -155,5 +157,12 @@ json::Value slice_experiment_list(const json::Value &list, std::size_t index);
 //: with, and DIALS writes it once, shared.
 void share_identical(json::Value *list, const std::string &kind);
 void write_experiments(const std::string &path, const ExperimentList &list);
+
+//: An experiment list's JSON tree written to `path` as an .expt: its image
+//: sets' names read as relative written relative to `path` (image_paths.hh).
+//: Every .expt is written through here or write_experiments, never by
+//: json::dump_file alone, which would write the absolute names memory holds.
+void write_experiment_document(const std::string &path,
+                               const json::Value &document);
 
 } // namespace mxi

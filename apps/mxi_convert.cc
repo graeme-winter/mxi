@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "args.hh"
+#include "expt.hh"
 #include "json.hh"
 #include "log_mirror.hh"
 #include "output.hh"
@@ -164,7 +165,7 @@ int mxi_convert_main(int argc, char **argv) {
       if (list) {
         const std::string out =
             args.value("--output-expt", with_extension(in, ".expt"));
-        json::dump_file(out, *list);
+        write_experiment_document(out, *list);
         mxi::print("Wrote the experiment list to %s\n", out.c_str());
       }
       if (table) {
@@ -190,7 +191,7 @@ int mxi_convert_main(int argc, char **argv) {
           mxi::eprint("mxi convert: two experiment lists given\n");
           return 2;
         }
-        experiments = json::parse_file(p);
+        experiments = read_experiment_document(p);
       } else {
         if (reflections) {
           mxi::eprint("mxi convert: two reflection tables given\n");

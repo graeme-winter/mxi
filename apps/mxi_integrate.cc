@@ -642,7 +642,7 @@ std::int32_t integrate_sweeps(const Arguments &args, const char *program,
       for (const char *kind :
            {"beam", "detector", "goniometer", "scan", "imageset"})
         share_identical(&own, kind);
-      json::dump_file(in_expt, own);
+      write_experiment_document(in_expt, own);
       if (has_refl) {
         const Column &id = indexed.at("id");
         std::vector<std::size_t> rows;
@@ -821,7 +821,7 @@ std::int32_t integrate_several(const Arguments &args, const char *program,
       const std::string in_refl = stems[i] + ".in.refl";
       made.insert(made.end(),
                   {in_expt, in_refl, stems[i] + ".refl", stems[i] + ".expt"});
-      json::dump_file(in_expt, slice_experiment_list(document, i));
+      write_experiment_document(in_expt, slice_experiment_list(document, i));
       const json::Value &ident = experiments[i]["identifier"];
       identifiers[i] = ident.is_string() ? ident.as_string() : std::string();
       if (has_refl) {
@@ -908,7 +908,7 @@ std::int32_t integrate_several(const Arguments &args, const char *program,
       if (!neighbours.empty()) {
         const std::string others = stems[i] + ".others.expt";
         made.push_back(others);
-        json::dump_file(others, join_experiment_lists(neighbours));
+        write_experiment_document(others, join_experiment_lists(neighbours));
         words.insert(words.end(), {"--mask-also", others});
       }
       const std::string got_refl = stems[i] + ".refl";
