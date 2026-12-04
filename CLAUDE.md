@@ -160,7 +160,8 @@ out in November (docs/process.md, "What it writes", says what differs).
 **`mxeq pairwise-r`** (written 4 December on 1.3.5, carried onto 1.3.7 on 31 December) (python/src/mxeq/pairwise.py;
 python/README.md). Data sets scaled together, each merged alone, a pair's R a
 resolution shell beside the R its sigmas predict; a matrix a shell, all on one
-colour scale. Tested on planted answers only (a scale of 1.1, pure noise,
+colour scale, in a Plotly page styled as mxi correlation's (one coloraxis per
+figure, Viridis reversed so agreement is yellow). Tested on planted answers only (a scale of 1.1, pure noise,
 isomorphous noise, two forms apart by resolution): not yet run on real
 multi-crystal data.
 

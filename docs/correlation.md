@@ -183,6 +183,7 @@ crystals both dendrograms put each species together: 24-35, 0-11, 12-23.
 
 mxi correlation says which crystals belong together, from one correlation a
 pair over all resolution. Scaled together, `mxeq pairwise-r scaled.rflx
---plot pairwise.png --order cluster` shows where they differ: each pair's R
+--order cluster` shows where they differ: each pair's R
 in each resolution shell, beside the R the pair's sigmas predict, as one matrix
-a shell, every one on one colour scale (python/README.md).
+a shell, every one on one colour scale, in a page in this report's style,
+pairwise_r.html (python/README.md).

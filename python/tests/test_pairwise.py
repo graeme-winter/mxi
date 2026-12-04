@@ -224,12 +224,25 @@ def table(data, outlier_rows=0):
     return t
 
 
+def figures(page):
+    """Each Plotly.newPlot's traces and layout, from the page."""
+    out = []
+    for chunk in page.split("Plotly.newPlot(")[1:]:
+        body = chunk.split(", {responsive: true});")[0]
+        decoder = json.JSONDecoder()
+        start = body.index("[")
+        traces, end = decoder.raw_decode(body, start)
+        layout, _ = decoder.raw_decode(body, body.index("{", end))
+        out.append((traces, layout))
+    return out
+
+
 def test_the_command_reads_files_and_draws_every_shell_on_one_scale(tmp_path, capsys):
     data = two_groups()
     expt_path, refl_path = tmp_path / "scaled.expt", tmp_path / "scaled.refl"
     expt_path.write_text(json.dumps(experiments(5)))
     write(str(refl_path), table(data, outlier_rows=40))
-    png, csv = tmp_path / "r.png", tmp_path / "r.csv"
+    page, csv = tmp_path / "r.html", tmp_path / "r.csv"
     status = cli.main(
         [
             "pairwise-r",
@@ -239,8 +252,8 @@ def test_the_command_reads_files_and_draws_every_shell_on_one_scale(tmp_path, ca
             "4",
             "--order",
             "cluster",
-            "--plot",
-            str(png),
+            "--html",
+            str(page),
             "--csv",
             str(csv),
         ]
@@ -249,8 +262,7 @@ def test_the_command_reads_files_and_draws_every_shell_on_one_scale(tmp_path, ca
     text = capsys.readouterr().out
     assert "5 data sets scaled together, 10 pairs, 4 shells" in text
     assert "xtal3_######.cbf 1-900" in text
-    assert "every matrix on one scale, 0 to" in text
-    assert png.stat().st_size > 10000
+    assert "R on one scale, 0 to" in text
 
     # The file's numbers are the analysis of the same data, the outliers gone
     # and the inverse scale factors undone.
@@ -263,31 +275,97 @@ def test_the_command_reads_files_and_draws_every_shell_on_one_scale(tmp_path, ca
         assert int(common) <= direct.common[s, i, j]
         assert float(r) == pytest.approx(direct.r[s, i, j], rel=0.05)
 
+    # The page: mxi correlation's head, Viridis, and every shell's matrix --
+    # all resolution first -- bound to the one coloraxis, its z the R above.
+    html = page.read_text()
+    assert "plotly-2.27.0.min.js" in html
+    assert "max-width:1100px" in html
+    assert "P 2 2 2" in html and "xtal3_######.cbf 1-900" in html
+    (r_traces, r_layout), (q_traces, q_layout) = figures(html)
+    for traces, layout in ((r_traces, r_layout), (q_traces, q_layout)):
+        maps = [t for t in traces if t.get("coloraxis") == "coloraxis"]
+        assert len(maps) == 5
+        assert all("colorscale" not in t for t in maps)
+        assert layout["coloraxis"]["colorscale"] == "Viridis"
+        assert layout["coloraxis"]["cmin"] == 0
+        largest = max(v for t in maps for row in t["z"] for v in row if v is not None)
+        assert largest <= layout["coloraxis"]["cmax"] < 1.6 * largest
+    assert r_layout["annotations"][0]["text"].startswith("all, ")
+    order = [int(x) for x in r_traces[0]["x"]]
+    assert sorted(order) == list(range(5))
+    r_file = {
+        (int(i), int(j)): float(r)
+        for shell, _, _, i, j, _, r, _ in rows
+        if shell == "all"
+    }
+    for a, i in enumerate(order):
+        assert r_traces[0]["z"][a][a] is None
+        for b, j in enumerate(order):
+            if i < j:
+                assert r_traces[0]["z"][a][b] == pytest.approx(
+                    100 * r_file[(i, j)], rel=1e-3
+                )
 
-def test_a_relative_figure_and_a_fixed_scale(tmp_path, capsys):
+
+def test_too_little_in_common_is_grey_on_the_page(tmp_path):
+    hkl, _ = unique_hkl()
+    rng = np.random.default_rng(2)
+    base = rng.exponential(1000.0, len(hkl))
+    data = loaded([lambda h: base] * 3, sigma=10.0)
+    s = data.data_sets[2]
+    s2 = ((s.hkl / np.array(CELL)) ** 2).sum(1)
+    keep = s2 < 1 / 6.0**2  # the third data set to 6 A only
+    data.data_sets[2] = pairwise.DataSet(
+        2, s.name, s.hkl[keep], s.intensity[keep], s.variance[keep]
+    )
+    result = pairwise.analyse(data, 3)
+    page = tmp_path / "p.html"
+    pairwise.write_html(result, str(page), "scaled.rflx")
+    traces, _ = figures(page.read_text())[0]
+    grey = [t for t in traces if t.get("showscale") is False]
+    assert grey, "no grey cells drawn"
+    for t in grey:
+        axis = t["xaxis"]
+        shown = next(m for m in traces if m.get("coloraxis") and m["xaxis"] == axis)
+        for a in range(3):
+            for b in range(3):
+                assert (t["z"][a][b] == 1) == (a != b and shown["z"][a][b] is None)
+
+
+def test_fixed_scales_and_where_plotly_comes_from(tmp_path, capsys):
     data = two_groups()
     expt_path, refl_path = tmp_path / "scaled.expt", tmp_path / "scaled.refl"
     expt_path.write_text(json.dumps(experiments(5)))
     write(str(refl_path), table(data))
-    png = tmp_path / "rel.png"
+    page = tmp_path / "fixed.html"
     cli.main(
         [
             "pairwise-r",
             str(expt_path),
             str(refl_path),
-            "--plot",
-            str(png),
-            "--relative",
+            "--html",
+            str(page),
             "--scale",
             "0",
+            "50",
+            "--scale-relative",
+            "0",
             "5",
+            "--plotly",
+            "plotly.min.js",
             "--no-matrices",
         ]
     )
     text = capsys.readouterr().out
-    assert "every matrix on one scale, 0 to 5\n" in text + "\n"
+    assert (
+        "R on one scale, 0 to 50 per cent; R / R expected on one scale, 0 to 5" in text
+    )
     assert "R, per cent, each shell" not in text
-    assert png.exists()
+    html = page.read_text()
+    assert '<script src="plotly.min.js">' in html
+    (_, r_layout), (_, q_layout) = figures(html)
+    assert (r_layout["coloraxis"]["cmin"], r_layout["coloraxis"]["cmax"]) == (0, 50)
+    assert (q_layout["coloraxis"]["cmin"], q_layout["coloraxis"]["cmax"]) == (0, 5)
 
 
 def test_different_space_groups_are_refused(tmp_path):

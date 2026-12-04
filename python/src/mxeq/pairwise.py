@@ -24,7 +24,7 @@ Each pair's R is also given as the R its sigmas alone predict, if the two were
 the same crystal measured twice -- the mean |difference| of two Gaussians,
 sqrt(2/pi) sqrt(sigma_i^2 + sigma_j^2), over the same denominator. R well above
 it is a difference between the crystals (or their scaling); R at it is
-counting noise, and says nothing of isomorphism. --relative draws the ratio.
+counting noise, and says nothing of isomorphism. The page draws both.
 
 Resolution comes from the experiments' cells, the mean of their reciprocal
 metrics, not from the d column, so that a reflection is in one shell for every
@@ -32,11 +32,13 @@ pair. Shells hold equal numbers of the unique reflections any data set has.
 The data sets are assumed consistently indexed: no operator is searched for.
 
     mxeq pairwise-r scaled.rflx
-    mxeq pairwise-r scaled.expt scaled.refl --shells 8 --plot pairwise.png
+    mxeq pairwise-r scaled.expt scaled.refl --shells 8 --html pairwise.html
 """
 
 from __future__ import annotations
 
+import html
+import json
 import math
 import os
 from dataclasses import dataclass, field
@@ -236,6 +238,7 @@ class Result:
     unique: np.ndarray  # (S + 1, N): each data set's unique reflections
     min_common: int
     anomalous: bool
+    space_group: str = ""
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -310,6 +313,7 @@ def analyse(
         unique=unique,
         min_common=min_common,
         anomalous=anomalous,
+        space_group=space_group_name(loaded.hall),
         notes=list(loaded.notes),
     )
 
@@ -426,9 +430,34 @@ def write_csv(result: Result, path: str) -> None:
                     )
 
 
-#: One hue, light to dark, for a magnitude: the reference palette's blue ramp.
-RAMP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
-MISSING = "#d9d9d9"  # fewer than min_common in common: a gray no blue reaches
+#: As mxeq's other pages, and mxi correlation's: one version of plotly, from
+#: its CDN unless --plotly names another source.
+PLOTLY_CDN = "https://cdn.plot.ly/plotly-2.27.0.min.js"
+
+#: mxi correlation's page: its style, and Viridis for its matrices.
+STYLE = (
+    "body{font-family:sans-serif;margin:2em;max-width:1100px}"
+    "table{border-collapse:collapse}td,th{padding:2px 10px;text-align:right}"
+    "th{border-bottom:1px solid #888}.plot{margin:1em 0}"
+)
+MISSING = "#d9d9d9"  # too little in common: a grey Viridis does not reach
+
+
+def space_group_name(hall: str) -> str:
+    try:
+        import gemmi
+
+        sg = gemmi.find_spacegroup_by_ops(gemmi.symops_from_hall(hall))
+        return sg.xhm() if sg else hall.strip()
+    except Exception:
+        return hall.strip()
+
+
+def _round(x: float, digits: int = 4):
+    """A number for JSON: None for NaN, which JSON has no word for."""
+    if not np.isfinite(x):
+        return None
+    return float(f"{x:.{digits}g}")
 
 
 def _nice_ceiling(x: float) -> float:
@@ -441,111 +470,291 @@ def _nice_ceiling(x: float) -> float:
     return 10 * step
 
 
-def plot(
+def _html_shell(result: Result, s: int) -> str:
+    return _shell_label(result, s).replace(" A", " \u00c5")
+
+
+def _matrices(
+    result: Result,
+    values: np.ndarray,
+    order: np.ndarray,
+    limits: tuple[float, float],
+    bar_title: str,
+    value_name: str,
+    value_format: str,
+) -> tuple[list, dict]:
+    """A heat map a shell, all resolution first, every one bound to one
+    coloraxis: one colour bar, one scale, by construction. The data sets on
+    category axes in the order given, as mxi correlation's matrices are."""
+    n = len(order)
+    labels = [result.labels[i] for i in order]
+    panels = [len(result.d_max)] + list(range(len(result.d_max)))
+    cols = min(3, len(panels))
+    rows = math.ceil(len(panels) / cols)
+    right = 0.9  # the colour bar to the right of the grid
+    # Square cells without scaleanchor, which would shrink a panel inside its
+    # domain and leave its title adrift: each panel as tall as it is wide on
+    # the page's 1100 pixels, less the margins.
+    margin = {"t": 40, "l": 50, "r": 20, "b": 30}
+    panel_px = (right / cols - 0.05) * (1100 - margin["l"] - margin["r"])
+    title_px, gap_px = 28, 40
+    height = int(rows * (panel_px + title_px + gap_px) + margin["t"] + margin["b"])
+    traces, annotations, layout = [], [], {}
+    step = max(1, math.ceil(n / 16))
+    ticks = labels[::step]
+    for k, s in enumerate(panels):
+        r, c = divmod(k, cols)
+        suffix = "" if k == 0 else str(k + 1)
+        x0 = c * right / cols + 0.02
+        x1 = (c + 1) * right / cols - 0.03
+        top = 1.0 - r / rows - title_px / height
+        bottom = 1.0 - (r + 1) / rows + gap_px / height
+        v = values[s][np.ix_(order, order)]
+        common = result.common[s][np.ix_(order, order)]
+        r_pct = 100.0 * result.r[s][np.ix_(order, order)]
+        e_pct = 100.0 * result.expected[s][np.ix_(order, order)]
+        off = ~np.eye(n, dtype=bool)
+        z = [
+            [_round(v[a, b]) if off[a, b] else None for b in range(n)] for a in range(n)
+        ]
+        custom = [
+            [
+                [int(common[a, b]), _round(r_pct[a, b], 3), _round(e_pct[a, b], 3)]
+                for b in range(n)
+            ]
+            for a in range(n)
+        ]
+        missing = [
+            [1 if off[a, b] and not np.isfinite(v[a, b]) else None for b in range(n)]
+            for a in range(n)
+        ]
+        traces.append(
+            {
+                "type": "heatmap",
+                "x": labels,
+                "y": labels,
+                "z": z,
+                "customdata": custom,
+                "coloraxis": "coloraxis",
+                "xaxis": "x" + suffix,
+                "yaxis": "y" + suffix,
+                "xgap": 1 if n <= 40 else 0,
+                "ygap": 1 if n <= 40 else 0,
+                "hovertemplate": "data sets %{y} and %{x}<br>"
+                + value_name
+                + " %{z:"
+                + value_format
+                + "}"
+                + (" per cent" if value_name == "R" else "")
+                + (
+                    "<br>R expected %{customdata[2]} per cent"
+                    if value_name == "R"
+                    else "<br>R %{customdata[1]}, expected %{customdata[2]} per cent"
+                )
+                + "<br>%{customdata[0]} unique in common"
+                "<extra>" + _html_shell(result, s) + "</extra>",
+            }
+        )
+        if any(m is not None for row in missing for m in row):
+            traces.append(
+                {
+                    "type": "heatmap",
+                    "x": labels,
+                    "y": labels,
+                    "z": missing,
+                    "colorscale": [[0, MISSING], [1, MISSING]],
+                    "showscale": False,
+                    "xaxis": "x" + suffix,
+                    "yaxis": "y" + suffix,
+                    "xgap": 1 if n <= 40 else 0,
+                    "ygap": 1 if n <= 40 else 0,
+                    "customdata": [[int(x) for x in row] for row in common],
+                    "hovertemplate": "data sets %{y} and %{x}<br>%{customdata} "
+                    f"unique in common, fewer than {result.min_common}<extra></extra>",
+                }
+            )
+        axis = {
+            "type": "category",
+            "tickfont": {"size": 9},
+            "tickvals": ticks,
+            "ticktext": ticks,
+            "showgrid": False,
+            "zeroline": False,
+        }
+        layout["xaxis" + suffix] = {
+            **axis,
+            "domain": [x0, x1],
+            "anchor": "y" + suffix,
+        }
+        layout["yaxis" + suffix] = {
+            **axis,
+            "domain": [bottom, top],
+            "anchor": "x" + suffix,
+            "autorange": "reversed",
+        }
+        annotations.append(
+            {
+                "text": _html_shell(result, s),
+                "xref": "paper",
+                "yref": "paper",
+                "x": 0.5 * (x0 + x1),
+                "y": top,
+                "xanchor": "center",
+                "yanchor": "bottom",
+                "showarrow": False,
+                "font": {"size": 13},
+            }
+        )
+    layout.update(
+        {
+            "height": height,
+            "margin": margin,
+            "showlegend": False,
+            "annotations": annotations,
+            "coloraxis": {
+                "colorscale": "Viridis",
+                # Agreement yellow, as in mxi correlation's matrices, where
+                # high correlation is yellow: low R is agreement here.
+                "reversescale": True,
+                "cmin": limits[0],
+                "cmax": limits[1],
+                "colorbar": {
+                    "title": {"text": bar_title, "side": "right"},
+                    "len": min(0.7, 700.0 / height),
+                    "y": 1.0 - 0.5 * min(0.7, 700.0 / height),
+                    "x": 0.93,
+                },
+            },
+        }
+    )
+    return traces, layout
+
+
+def _limits(values: np.ndarray, given) -> tuple[float, float]:
+    if given is not None:
+        return float(given[0]), float(given[1])
+    finite = values[np.isfinite(values)]
+    return 0.0, _nice_ceiling(float(finite.max()) if finite.size else 1.0)
+
+
+def write_html(
     result: Result,
     path: str,
+    source: str,
     order=None,
-    relative: bool = False,
-    limits: tuple[float, float] | None = None,
-    title: str | None = None,
-) -> tuple[float, float]:
-    """A matrix a shell, and all resolution first, every one on one colour
-    scale: by default from zero to the largest value in any of them. Returns
-    the scale's limits, in the units drawn."""
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib.colors import LinearSegmentedColormap, ListedColormap, Normalize
-
+    limits=None,
+    relative_limits=None,
+    plotly_src: str = PLOTLY_CDN,
+) -> tuple[tuple[float, float], tuple[float, float]]:
+    """The page: the tables, then R a shell and R over its prediction a
+    shell, each set of matrices on one colour scale -- by default from zero to
+    the largest value any of them holds. Returns the two scales."""
     n = len(result.labels)
     order = np.arange(n) if order is None else np.asarray(order)
-    values = result.relative if relative else 100.0 * result.r
-    values = values[:, order][:, :, order]
-    if limits is None:
-        finite = values[np.isfinite(values)]
-        limits = (0.0, _nice_ceiling(float(finite.max()) if finite.size else 1.0))
-    norm = Normalize(*limits)
-    cmap = LinearSegmentedColormap.from_list("ramp", RAMP).with_extremes(
-        bad=MISSING, over=RAMP[-1], under=RAMP[0]
+    iu = np.triu_indices(n, 1)
+    r_pct = 100.0 * result.r
+    relative = result.relative
+    r_limits = _limits(r_pct, limits)
+    rel_limits = _limits(relative, relative_limits)
+    e = html.escape
+    ordering = (
+        "in the file's order"
+        if np.array_equal(order, np.arange(n))
+        else "in the order of an average-linkage tree on R over all resolution"
     )
 
-    panels = [len(result.d_max)] + list(range(len(result.d_max)))
-    cols = math.ceil(math.sqrt(len(panels)))
-    rows = math.ceil(len(panels) / cols)
-    size = 2.6 if n <= 24 else 3.4
-    fig, axes = plt.subplots(
-        rows,
-        cols,
-        figsize=(cols * size + 1.2, rows * size + 0.8),
-        squeeze=False,
-        constrained_layout=True,
+    out = [
+        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>'
+        f"mxeq pairwise-r: {e(source)}</title>"
+        f'<script src="{e(plotly_src, quote=True)}"></script>'
+        f"<style>{STYLE}</style></head><body>",
+        "<h1>mxeq pairwise-r</h1>",
+        f"<p>{n} data sets of {e(source)}, scaled together"
+        + (f", in {e(result.space_group)}" if result.space_group else "")
+        + f": {n * (n - 1) // 2} pairs, {len(result.d_max)} resolution shells of "
+        "equal counts"
+        + (", Friedel mates apart" if result.anomalous else "")
+        + ". Each data set merged on its own; for each pair, over the unique "
+        "reflections both have, R = &Sigma;|I<sub>i</sub> &minus; I<sub>j</sub>| / "
+        "&Sigma;(|I<sub>i</sub>| + |I<sub>j</sub>|)/2, no scale fitted. R expected "
+        "is what the two data sets' sigmas alone predict, were they one crystal "
+        "measured twice: R at it is counting noise, R above it a difference "
+        "between the crystals. Two data sets of pure noise read 141 per cent.</p>",
+    ]
+    for note in result.notes:
+        out.append(f"<p>Note: {e(note)}</p>")
+
+    out.append(
+        "<h2>Data sets</h2><table><tr><th>data set</th><th>unique</th>"
+        "<th>median R to the rest, per cent</th>"
+        '<th style="text-align:left">images</th></tr>'
     )
-    edge = 1.0 if n <= 40 else 0.0
-    labels = [result.labels[i] for i in order]
-    tick_step = max(1, math.ceil(n / 16))
-    diagonal = np.where(np.eye(n, dtype=bool), 1.0, np.nan)
-    mesh = None
-    for ax, s in zip(axes.flat, panels):
-        mesh = ax.pcolormesh(
-            np.ma.masked_invalid(values[s]),
-            cmap=cmap,
-            norm=norm,
-            edgecolors="white",
-            linewidth=edge,
+    for i in range(n):
+        others = np.delete(result.r[-1, i], i)
+        out.append(
+            f"<tr><td>{e(result.labels[i])}</td><td>{result.unique[-1, i]}</td>"
+            f"<td>{_pct(_median(others)).strip()}</td>"
+            f'<td style="text-align:left">{e(result.names[i])}</td></tr>'
         )
-        ax.pcolormesh(
-            diagonal,
-            cmap=ListedColormap(["white"]),
-            edgecolors="white",
-            linewidth=edge,
-        )
-        ax.set_xlim(0, n)
-        ax.set_ylim(n, 0)
-        ax.set_aspect("equal")
-        ticks = np.arange(0, n, tick_step)
-        ax.set_xticks(ticks + 0.5)
-        ax.set_yticks(ticks + 0.5)
-        ax.set_xticklabels([labels[t] for t in ticks], fontsize=7)
-        ax.set_yticklabels([labels[t] for t in ticks], fontsize=7)
-        ax.tick_params(length=0)
-        for spine in ax.spines.values():
-            spine.set_visible(False)
-        ax.set_title(_shell_label(result, s), fontsize=9, color="#333333")
-        if n <= 10:
-            for a in range(n):
-                for b in range(n):
-                    v = values[s, a, b]
-                    if a == b or not np.isfinite(v):
-                        continue
-                    dark = norm(v) > 0.55
-                    ax.text(
-                        b + 0.5,
-                        a + 0.5,
-                        f"{v:.2f}" if relative else f"{v:.0f}",
-                        ha="center",
-                        va="center",
-                        fontsize=6,
-                        color="white" if dark else "#1a1a1a",
-                    )
-    for ax in list(axes.flat)[len(panels) :]:
-        ax.set_visible(False)
-    bar = fig.colorbar(
-        mesh, ax=axes, shrink=0.6, extend="max" if limits[0] <= 0 else "both"
+    out.append("</table>")
+
+    out.append(
+        "<h2>By shell</h2><p>Per cent, the medians over the pairs; the range "
+        "of R.</p><table><tr><th>resolution</th><th>pairs</th><th>in common"
+        "</th><th>R</th><th>min</th><th>max</th><th>R expected</th>"
+        "<th>R / R expected</th></tr>"
     )
-    bar.set_label(
-        "R / R expected from the sigmas" if relative else "R, per cent", fontsize=9
-    )
-    bar.outline.set_visible(False)
-    fig.suptitle(
-        title
-        or (
-            "Pairwise R over R expected, by resolution, one colour scale"
-            if relative
-            else "Pairwise R by resolution, one colour scale"
+    for s in range(len(result.d_max) + 1):
+        r = result.r[s][iu]
+        ok = np.isfinite(r)
+        ratio = _median(relative[s][iu])
+        cells = [
+            _html_shell(result, s),
+            str(int(ok.sum())),
+            str(int(np.median(result.common[s][iu]))),
+            _pct(_median(r)).strip(),
+            _pct(np.min(r[ok]) if ok.any() else np.nan).strip(),
+            _pct(np.max(r[ok]) if ok.any() else np.nan).strip(),
+            _pct(_median(result.expected[s][iu])).strip(),
+            f"{ratio:.2f}" if np.isfinite(ratio) else "-",
+        ]
+        out.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
+    out.append("</table>")
+
+    grey = f" Grey: fewer than {result.min_common} unique reflections in common."
+    figures = [
+        (
+            "Pairwise R, by resolution",
+            r_pct,
+            r_limits,
+            "R, per cent",
+            "R",
+            ".1f",
+            f"Every matrix on one colour scale, {r_limits[0]:g} to "
+            f"{r_limits[1]:g} per cent, yellow where data sets agree; the data "
+            f"sets {ordering}." + grey,
         ),
-        fontsize=11,
-    )
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-    return limits
+        (
+            "R over the R the sigmas predict, by resolution",
+            relative,
+            rel_limits,
+            "R / R expected",
+            "R / R expected",
+            ".2f",
+            f"Every matrix on one colour scale, {rel_limits[0]:g} to "
+            f"{rel_limits[1]:g}: 1 is counting noise, more a difference between "
+            "the crystals." + grey,
+        ),
+    ]
+    for k, (heading, values, lim, bar, name, fmt, caption) in enumerate(figures, 1):
+        traces, layout = _matrices(result, values, order, lim, bar, name, fmt)
+        out.append(f"<h2>{heading}</h2>\n<p>{caption}</p>")
+        out.append(
+            f'<div class="plot" id="plot{k}"></div><script>'
+            f"Plotly.newPlot('plot{k}', {json.dumps(traces)}, "
+            f"{json.dumps(layout)}, {{responsive: true}});</script>"
+        )
+    out.append("</body></html>\n")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(out))
+    return r_limits, rel_limits

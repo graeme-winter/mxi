@@ -15,6 +15,7 @@ made, not that the two disagreed.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 
 import numpy as np
@@ -643,15 +644,11 @@ def build_parser() -> argparse.ArgumentParser:
         "(cluster)",
     )
     pw.add_argument(
-        "--plot",
-        default=None,
-        help="also a figure, a matrix a shell and one over all resolution, every "
-        "one on one colour scale (.png, .pdf or .svg)",
-    )
-    pw.add_argument(
-        "--relative",
-        action="store_true",
-        help="draw R over the R the sigmas predict, not R: 1 is counting noise",
+        "--html",
+        default="pairwise_r.html",
+        help="the page: the tables, and a matrix a shell and one over all "
+        "resolution, of R and of R over its prediction, each set on one colour "
+        "scale (pairwise_r.html)",
     )
     pw.add_argument(
         "--scale",
@@ -659,11 +656,23 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=None,
         metavar=("LOW", "HIGH"),
-        help="the colour scale's limits, in what is drawn (R in per cent, or the "
-        "ratio); by default 0 to the largest value in any shell, so that two "
-        "figures can be given one scale",
+        help="the R matrices' colour scale, per cent; by default 0 to the "
+        "largest R in any shell -- set it to read two pages against each other",
     )
-    pw.add_argument("--title", default=None, help="the figure's title")
+    pw.add_argument(
+        "--scale-relative",
+        nargs=2,
+        type=float,
+        default=None,
+        metavar=("LOW", "HIGH"),
+        help="the same for R over R expected",
+    )
+    pw.add_argument(
+        "--plotly",
+        default=None,
+        help="where the page should load plotly from; by default its CDN, "
+        "which needs a network connection once to draw",
+    )
     pw.add_argument(
         "--csv", default=None, help="also every pair in every shell to this file"
     )
@@ -823,19 +832,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.csv:
             pairwise.write_csv(result, args.csv)
             print(f"\nWrote every pair in every shell to {args.csv}")
-        if args.plot:
-            low, high = pairwise.plot(
-                result,
-                args.plot,
-                order,
-                relative=args.relative,
-                limits=tuple(args.scale) if args.scale else None,
-                title=args.title,
-            )
-            print(
-                f"Wrote {args.plot}, every matrix on one scale, {low:g} to {high:g}"
-                + ("" if args.relative else " per cent")
-            )
+        (r_low, r_high), (q_low, q_high) = pairwise.write_html(
+            result,
+            args.html,
+            " ".join(os.path.basename(f) for f in args.files),
+            order,
+            limits=args.scale,
+            relative_limits=args.scale_relative,
+            plotly_src=args.plotly or pairwise.PLOTLY_CDN,
+        )
+        print(
+            f"Wrote {args.html}: R on one scale, {r_low:g} to {r_high:g} per "
+            f"cent; R / R expected on one scale, {q_low:g} to {q_high:g}"
+        )
         return 0
 
     if args.command == "mtz":

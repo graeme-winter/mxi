@@ -113,7 +113,7 @@ best. `--csv` writes every matched reflection.
 
 ## Data sets scaled together, two at a time
 
-`mxeq pairwise-r scaled.rflx --plot pairwise.png` -- or the scaled `.expt` and
+`mxeq pairwise-r scaled.rflx` -- or the scaled `.expt` and
 `.refl` -- takes every data set (experiment) scaling put on one scale, merges
 each on its own, and gives for each pair, in each resolution shell,
 
@@ -132,11 +132,17 @@ every pair.
 
 The text gives each data set's median R to the rest, a line a shell (the
 pairs' median R and its range, and the median prediction), and a matrix a
-shell (`--no-matrices` leaves them out). `--plot` draws a matrix for all
-resolution and one a shell, every one on one colour scale, from zero to the
-largest R in any of them unless `--scale LOW HIGH` sets it, so that two runs'
-figures can be read against each other; `--relative` draws R over its
-prediction instead. `--order cluster` orders the data sets by an
+shell (`--no-matrices` leaves them out). The page, `pairwise_r.html`
+(`--html` to name it), is mxi correlation's in style -- Plotly from its CDN
+(`--plotly` for another source), Viridis -- with the same tables and two
+figures: R, and R over its prediction, each a matrix for all resolution and
+one a shell, every matrix of a figure bound to one colour axis, so one scale,
+from zero to the largest value any holds unless `--scale LOW HIGH` (per cent)
+or `--scale-relative LOW HIGH` sets it, so that two runs' pages can be read
+against each other. The scale runs yellow for agreement, as high correlation
+is yellow in mxi correlation's matrices; grey is a pair with too little in
+common (`--min-common`), and hovering a cell gives the pair, its R, the R
+expected and the count. `--order cluster` orders the data sets by an
 average-linkage tree on the R over all resolution, so that groups that agree
 sit together; `--csv` writes every pair in every shell. The data sets are
 assumed consistently indexed -- mxi symmetry or dials.cosym has seen to that --
