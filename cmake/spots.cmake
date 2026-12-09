@@ -260,7 +260,7 @@ add_library(bitshuffle STATIC
 set_target_properties(bitshuffle PROPERTIES C_STANDARD 99)
 target_include_directories(bitshuffle SYSTEM PUBLIC
     third_party/bitshuffle/src third_party/bitshuffle/lz4)
-target_include_directories(bitshuffle SYSTEM PRIVATE ${HDF5_C_INCLUDE_DIRS})
+target_include_directories(bitshuffle SYSTEM PRIVATE ${MXI_HDF5_INCLUDE_DIRS})
 
 # bitshuffle chooses its SIMD path at compile time, from what the compiler says
 # the target has: __SSE2__, __AVX2__, or __ARM_NEON with __aarch64__. Two of those
@@ -349,7 +349,7 @@ find_package(HDF5 REQUIRED COMPONENTS C)
 # of this. Compiled as a static library so the probe does not need to link.
 include(CheckCXXSourceCompiles)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
-set(CMAKE_REQUIRED_INCLUDES ${HDF5_C_INCLUDE_DIRS})
+set(CMAKE_REQUIRED_INCLUDES ${MXI_HDF5_INCLUDE_DIRS})
 check_cxx_source_compiles("
 #include <hdf5.h>
 #include <cstddef>
@@ -372,7 +372,7 @@ endif()
 # reaching the tool.
 add_library(mxi_image_series STATIC src/nxmx_reader.cc)
 target_include_directories(mxi_image_series PUBLIC src)
-target_include_directories(mxi_image_series SYSTEM PRIVATE ${HDF5_C_INCLUDE_DIRS})
+target_include_directories(mxi_image_series SYSTEM PRIVATE ${MXI_HDF5_INCLUDE_DIRS})
 target_link_libraries(mxi_image_series
     PUBLIC mxi PRIVATE ${HDF5_C_LIBRARIES} mxi_warnings)
 target_compile_definitions(mxi_image_series PRIVATE
@@ -498,7 +498,7 @@ add_library(mxi_import OBJECT ${CMAKE_CURRENT_SOURCE_DIR}/apps/mxi_import.cc
                           ${CMAKE_CURRENT_SOURCE_DIR}/src/nxmx_import.cc)
 target_link_libraries(mxi_import PRIVATE mxi mxi_warnings ${HDF5_C_LIBRARIES})
 target_include_directories(mxi_import PRIVATE src apps)
-target_include_directories(mxi_import SYSTEM PRIVATE ${HDF5_C_INCLUDE_DIRS})
+target_include_directories(mxi_import SYSTEM PRIVATE ${MXI_HDF5_INCLUDE_DIRS})
 
 # The largest count on a valid pixel, and whether it fits in 16 bits.
 add_library(mxi_max OBJECT ${CMAKE_CURRENT_SOURCE_DIR}/apps/mxi_max.cc)
@@ -516,7 +516,7 @@ if(NOT WIN32)
                         PRIVATE mxi mxi_image_series mxi_decompress
                                 mxi_warnings)
   target_include_directories(mxi_readtest PRIVATE src apps)
-  target_include_directories(mxi_readtest SYSTEM PRIVATE ${HDF5_C_INCLUDE_DIRS})
+  target_include_directories(mxi_readtest SYSTEM PRIVATE ${MXI_HDF5_INCLUDE_DIRS})
   target_link_libraries(mxi_readtest PRIVATE ${HDF5_C_LIBRARIES})
 endif()
 

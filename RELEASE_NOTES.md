@@ -17,6 +17,15 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
   only those at the data type's limit: 32-bit frames from a detector read out
   16-bit had put the automatic contrast at 65535.
 
+**Fixed**
+- The build with an HDF5 found through its own exported CMake config, as
+  vcpkg's HDF5 2.3.0 is (vcpkg, 3 December 2026): FindHDF5 then sets no
+  HDF5_C_INCLUDE_DIRS, so bitshuffle failed with hdf5.h not found -- every CI
+  build -- and the probe of H5Dread_chunk's signature, unable to find the
+  header, would have said "no buffer size" of an HDF5 that takes one. The
+  include path now comes from whatever the lookup gave, and its absence is a
+  configure error.
+
 ## 1.3.5 -- 2 December 2026
 
 **Changed: results, where a pixel exceeds the trusted range**

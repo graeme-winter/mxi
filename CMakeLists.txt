@@ -435,7 +435,34 @@ endif()
 message(STATUS "mxi calls itself ${mxi_version_text}")
 target_compile_definitions(mxi PRIVATE MXI_VERSION="${mxi_version_text}")
 find_package(HDF5 REQUIRED COMPONENTS C)
-target_include_directories(mxi SYSTEM PUBLIC ${HDF5_C_INCLUDE_DIRS})
+# HDF5's headers, however FindHDF5 found it. Searching (module mode) it sets
+# HDF5_C_INCLUDE_DIRS; from HDF5's own exported config (config mode) it does
+# not -- only HDF5_INCLUDE_DIRS, and HDF5_C_LIBRARIES names an imported target
+# carrying the include path -- so a target given only HDF5_C_INCLUDE_DIRS got
+# no path at all. vcpkg's HDF5 2.3.0 (3 December 2026) is found that way, and
+# every CI build failed in bitshuffle: hdf5.h not found. All three, then, and
+# an error here rather than a missing header or a wrong probe later.
+set(MXI_HDF5_INCLUDE_DIRS ${HDF5_C_INCLUDE_DIRS} ${HDF5_INCLUDE_DIRS})
+foreach(mxi_hdf5_lib IN LISTS HDF5_C_LIBRARIES)
+    if(TARGET ${mxi_hdf5_lib})
+        get_target_property(mxi_hdf5_inc ${mxi_hdf5_lib}
+                            INTERFACE_INCLUDE_DIRECTORIES)
+        if(mxi_hdf5_inc)
+            list(APPEND MXI_HDF5_INCLUDE_DIRS ${mxi_hdf5_inc})
+        endif()
+    endif()
+endforeach()
+# A generator expression cannot reach a try_compile's include path.
+list(FILTER MXI_HDF5_INCLUDE_DIRS EXCLUDE REGEX "\\$<")
+if(MXI_HDF5_INCLUDE_DIRS)
+    list(REMOVE_DUPLICATES MXI_HDF5_INCLUDE_DIRS)
+else()
+    message(FATAL_ERROR "HDF5 was found, but not where its headers are: "
+            "HDF5_C_INCLUDE_DIRS, HDF5_INCLUDE_DIRS and the targets in "
+            "HDF5_C_LIBRARIES (${HDF5_C_LIBRARIES}) name none")
+endif()
+message(STATUS "HDF5 headers: ${MXI_HDF5_INCLUDE_DIRS}")
+target_include_directories(mxi SYSTEM PUBLIC ${MXI_HDF5_INCLUDE_DIRS})
 target_link_libraries(mxi PUBLIC ${HDF5_C_LIBRARIES})
 # bitshuffle (with LZ4) decompresses the images and compresses the .rflx's
 # integer datasets: required, as HDF5 is.
