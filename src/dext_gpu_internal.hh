@@ -27,6 +27,7 @@ void set_stage_times(const StageTimes &times);
 // every one of its numbers to the first configuration it happened to run.
 void announce_windows(Window stage0, Window stage2);
 void announce_fused();
+void announce_walk();
 
 // Which window each stage uses when nothing has asked for one, which is a
 // question about the device and so is answered by the backend. Every other part

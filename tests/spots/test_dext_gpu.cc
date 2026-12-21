@@ -202,6 +202,13 @@ std::int32_t main() {
     failures += run_all(frames);
     mxi::gpu::fused(false);
     checks += frames.size();
+
+    // And the threshold a row at a time (dext_walk.hh), both pixel types.
+    mxi::gpu::walk(true);
+    std::printf("\na row at a time, one kernel:\n");
+    failures += run_all(frames);
+    mxi::gpu::walk(false);
+    checks += frames.size();
   }
 
   if (failures != 0) {

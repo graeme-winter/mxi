@@ -81,6 +81,14 @@ void stage2_window(Window window);
 bool fused();
 void fused(bool on);
 
+// The threshold a row at a time (dext_walk.hh): each thread one column of a
+// strip, walking down it with its windows' sums in registers, so the work a
+// pixel is constant in the windows' sizes. From MXI_GPU_WALK, "1" or "0"; off
+// by default, a sketch until it has been timed on a card. CUDA only, both
+// pixel types; it takes precedence over fused().
+bool walk();
+void walk(bool on);
+
 // ---------------------------------------------------------------------------
 // Where a frame's time went, in milliseconds, for the last frame this thread
 // analysed while profiling was on.
@@ -103,6 +111,7 @@ struct StageTimes {
   double stage1 = 0.0; // the 5 x 5 erode
   double stage2 = 0.0; // the 11 x 11 Poisson test and the emit
   double fused = 0.0;  // all three in one kernel, when that ran instead
+                       // -- the fused tile or the walk, whichever ran
 
   // Host wall clock for the rest of find(), which is not device work and was
   // for a while being compared against device numbers as though it were. Kept

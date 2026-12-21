@@ -565,6 +565,8 @@ add_executable(mxi_tests
   tests/spots/test_dext_squares.cc
   tests/spots/test_dext_fused.cc
   tests/spots/test_dext_stream.cc
+  tests/spots/test_dext_walk.cc
+  tests/spots/test_bslz4_device.cc
   tests/spots/test_signal_order.cc
   tests/spots/test_dials_spots.cc
   tests/spots/test_refl.cc

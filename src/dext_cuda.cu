@@ -30,6 +30,7 @@
 
 #include "dext.hh"
 #include "dext_fused.hh"
+#include "dext_walk.hh"
 #include "dext_gpu_internal.hh"
 #include "signal_order.hh"
 
@@ -659,6 +660,74 @@ __global__ void fused_kernel(const T *image_in, SignalPixel *out,
   }
 }
 
+// The threshold a row at a time: dext_walk.hh has the phases and why. One
+// block a strip, kOut columns of output wide and kRows rows deep, one thread a
+// column of it and its halo; a barrier between the phases of each row. The
+// phases are the ones test_dext_walk runs on the CPU against dext(), so what
+// this adds is only the barriers and the compacted write.
+template <typename T>
+__global__ void __launch_bounds__(mxi::dext_walk::kThreads)
+    walk_kernel(const T *image_in, SignalPixel *out, std::uint32_t *counter,
+                std::uint32_t capacity, std::int32_t height,
+                std::int32_t width) {
+  namespace w = mxi::dext_walk;
+  __shared__ w::Shared<T> sh;
+  const std::int32_t x = static_cast<std::int32_t>(threadIdx.x);
+  const w::Strip s =
+      w::strip(height, width, static_cast<std::int32_t>(blockIdx.x),
+               static_cast<std::int32_t>(blockIdx.y));
+  w::Column<T> col;
+  const std::uint32_t lane = threadIdx.x & 31u;
+
+  for (std::int32_t t = s.start; t <= s.last; ++t) {
+    w::phase1(sh, col, image_in, s, t, x);
+    __syncthreads();
+    w::phase2(sh, image_in, s, t, x);
+    __syncthreads();
+    w::phase3(sh, col, image_in, s, t, x);
+    __syncthreads();
+
+    // The same for every thread of the block, so every lane of every warp
+    // reaches the ballot or none does.
+    const std::int32_t c = t - 10;
+    if (c < s.r0 || c >= s.r1)
+      continue;
+    const w::Verdict d = w::phase4(sh, col, image_in, s, t, x);
+    const std::uint32_t ballot = __ballot_sync(0xffffffffu, d.signal);
+    const std::uint32_t rank = __popc(ballot & ((1u << lane) - 1u));
+    std::uint32_t base = 0;
+    if (lane == 0 && ballot != 0u)
+      base = atomicAdd(counter, __popc(ballot));
+    base = __shfl_sync(0xffffffffu, base, 0);
+    // Past the end is dropped, and counted, as emit_signal has it.
+    if (d.signal && base + rank < capacity) {
+      SignalPixel pixel;
+      pixel.index = static_cast<std::uint32_t>(c) *
+                        static_cast<std::uint32_t>(width) +
+                    static_cast<std::uint32_t>(s.c0 - w::kHalo + x);
+      pixel.value = d.value;
+      pixel.background = d.background;
+      pixel.population = d.population;
+      pixel.reserved = 0;
+      out[base + rank] = pixel;
+    }
+    // phase4 read sh.bm and sh.bi; the next row's phase3 writes them only
+    // after the next row's first two barriers.
+  }
+}
+
+template <typename T>
+void launch_walk(const T *in, SignalPixel *out, std::uint32_t *counter,
+                 std::uint32_t capacity, std::int32_t rows,
+                 std::int32_t columns, cudaStream_t stream) {
+  namespace w = mxi::dext_walk;
+  const dim3 block(static_cast<std::uint32_t>(w::kThreads));
+  const dim3 grid(static_cast<std::uint32_t>(w::blocks_across(columns)),
+                  static_cast<std::uint32_t>(w::blocks_down(rows)));
+  walk_kernel<T>
+      <<<grid, block, 0, stream>>>(in, out, counter, capacity, rows, columns);
+}
+
 // Only for 16-bit pixels: a 32-bit tile wants about 57 KB of shared memory,
 // over what a static allocation may have. Not instantiated for 32 bits at all.
 template <typename T>
@@ -717,8 +786,12 @@ std::int32_t find(const T *image_in, std::vector<SignalPixel> &signal_out,
 
   const Window window0 = stage0_window();
   const Window window2 = stage2_window();
-  const bool one_kernel = std::is_same<T, std::uint16_t>::value && fused();
-  if (one_kernel)
+  const bool by_rows = walk();
+  const bool one_kernel =
+      by_rows || (std::is_same<T, std::uint16_t>::value && fused());
+  if (by_rows)
+    internal::announce_walk();
+  else if (one_kernel)
     internal::announce_fused();
   else
     internal::announce_windows(window0, window2);
@@ -740,7 +813,11 @@ std::int32_t find(const T *image_in, std::vector<SignalPixel> &signal_out,
 
   if (timing)
     ok(cudaEventRecord(marks[1], stream), "cudaEventRecord");
-  if (one_kernel) {
+  if (by_rows) {
+    launch_walk<T>(in, out, counter, capacity, rows, columns, stream);
+    if (timing)
+      ok(cudaEventRecord(marks[4], stream), "cudaEventRecord");
+  } else if (one_kernel) {
     launch_fused<T>(in, out, counter, capacity, rows, columns, stream);
     if (timing)
       ok(cudaEventRecord(marks[4], stream), "cudaEventRecord");

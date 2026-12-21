@@ -542,5 +542,53 @@ int main(int argc, char **argv) {
     std::printf("that is %.1fx one CPU thread.\n",
                 cpu.median / timings[best_a][best_b].median);
   }
+
+  // The threshold a row at a time (dext_walk.hh), on CUDA: the same frame,
+  // checked against the same reference before it is timed; then where its
+  // time goes -- the upload against the one kernel -- and, if asked, under
+  // concurrency.
+  if (std::string(mxi::gpu::backend()) == "CUDA") {
+    mxi::gpu::walk(true);
+    std::vector<SignalPixel> walked;
+    const Timing walk = time_windows(windows[best_a], windows[best_b], frame,
+                                     shared.pixels(), repeats, &walked);
+    if (!identical(reference, walked)) {
+      mxi::gpu::walk(false);
+      std::printf("\na row at a time disagrees with the three kernels: run "
+                  "ctest -R dext_gpu\n");
+      return 1;
+    }
+    std::printf("\na row at a time, one kernel (MXI_GPU_WALK=1):\n");
+    report("walk", walk, pixels);
+
+    mxi::gpu::profile_stages(true);
+    std::vector<double> up, kernel;
+    std::vector<SignalPixel> signal;
+    for (std::int32_t n = 0; n < (repeats > 6 ? 6 : repeats); n++) {
+      if (mxi::gpu::find<std::uint16_t>(shared.pixels(), signal, height,
+                                        width) != 0)
+        break;
+      const mxi::gpu::StageTimes t = mxi::gpu::last_stage_times();
+      up.push_back(t.upload);
+      kernel.push_back(t.fused);
+    }
+    mxi::gpu::profile_stages(false);
+    if (!up.empty()) {
+      std::sort(up.begin(), up.end());
+      std::sort(kernel.begin(), kernel.end());
+      std::printf("  upload %.2f ms, the kernel %.2f ms (medians, device "
+                  "clock)\n",
+                  up[up.size() / 2], kernel[kernel.size() / 2]);
+    }
+    if (threads > 1) {
+      const double rate = time_threaded(windows[best_a], windows[best_b],
+                                        frame, repeats, threads);
+      std::printf("  %d workers at once: %.1f frame/s\n", threads, rate);
+    }
+    if (walk.median > 0.0 && timings[best_a][best_b].median > 0.0)
+      std::printf("  %.2fx the fastest of the three kernels\n",
+                  timings[best_a][best_b].median / walk.median);
+    mxi::gpu::walk(false);
+  }
   return 0;
 }

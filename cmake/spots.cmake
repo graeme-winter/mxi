@@ -586,5 +586,16 @@ if(MXI_TESTS)
         target_compile_definitions(bench_dext_gpu PRIVATE
                                    ${mxi_gpu_definitions})
         target_compile_options(bench_dext_gpu PRIVATE ${mxi_cuda_options})
+
+        # Decompressing on the device against on the CPU, on real frames
+        # (bslz4_device.hh): CUDA only, and a measurement, not a ctest.
+        if(MXI_CUDA)
+            add_executable(bench_bslz4_gpu tests/spots/bench_bslz4_gpu.cc
+                           src/bslz4_cuda.cu)
+            target_include_directories(bench_bslz4_gpu PRIVATE src)
+            target_link_libraries(bench_bslz4_gpu
+                PRIVATE mxi_image_series mxi_decompress mxi_warnings)
+            target_compile_options(bench_bslz4_gpu PRIVATE ${mxi_cuda_options})
+        endif()
     endif()
 endif()
