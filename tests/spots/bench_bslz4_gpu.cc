@@ -1,7 +1,9 @@
 // Decompressing on the device against decompressing on the CPU, on real
 // frames: the question is whether sending a bitshuffle chunk over PCIe and
 // decoding it on the card beats decoding on the CPU and sending the frame,
-// which is what mxi find --gpu does. bslz4_device.hh has the decoder.
+// which is what mxi find --gpu does. bslz4_device.hh has the decoder. On
+// Metal there is no PCIe: the question is the GPU's decode time against a
+// CPU thread's, and whether the threads it frees are worth having.
 //
 //   bench_bslz4_gpu master.nxs [frames]
 //
@@ -135,9 +137,10 @@ int main(int argc, char **argv) {
   const double c = median(cpu), fu = median(frame_up), cu = median(chunk_up),
                d = median(decode);
   std::printf("%s: %zu frames of %llu x %llu, %u-bit, all decoded on the "
-              "device to the CPU's bytes\n",
+              "device (%s) to the CPU's bytes\n",
               argv[1], checked, static_cast<unsigned long long>(info.height),
-              static_cast<unsigned long long>(info.width), bits);
+              static_cast<unsigned long long>(info.width), bits,
+              Decoder::backend());
   std::printf("  compressed %.1fx\n", median(ratio));
   std::printf("  now:      CPU decode %.2f ms (one thread), frame upload %.2f "
               "ms\n",

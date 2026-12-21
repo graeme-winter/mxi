@@ -10,8 +10,9 @@ spot finder's GPU threshold, written and running on Metal and CUDA, is in
 `docs/spots.md`. A discrete card is fed over PCIe, where Apple's shares the
 CPU's memory: what that costs, on a Ryzen with an RTX 4060, is in "A card on
 PCIe" near the end. The spot finder's threshold a row at a time on the
-device, and the chunk decompressed there, written and verified but not yet run
-on a card: "The threshold a row at a time on the device", last. Within each
+device, and the chunk decompressed there, for CUDA and Metal, written and
+verified but not yet run on a GPU: "The threshold a row at a time on the
+device", last. Within each
 part the sections are as they were written: a
 later one can overturn an earlier one, and says so.
 
@@ -999,9 +1000,10 @@ cost it (item 35). The kernels, 8.9 ms a frame, sum every window pixel by
 pixel: 49 loads a pixel for stage 0, 25 for stage 1, 121 for stage 2. And the
 frame crosses eight PCIe lanes decompressed, 36 MB in 3.2 ms. The CPU's answer
 to both was to stream: windows as running sums, a frame never whole. These are
-the same two ideas on the device. Neither is yet run on a card; both are
-written, verified bit for bit on the CPU through emulation, and built with
-nvcc 12.0 for sm_89, the 4060's.
+the same two ideas on the device, for CUDA and for Metal. Neither is yet run
+on a GPU; both are written, verified bit for bit on the CPU, and the CUDA
+built with nvcc 12.0 for sm_89, the 4060's. Metal, the easier to test, is
+first to run: "On Metal", below.
 
 **The walk** (`src/dext_walk.hh`, `MXI_GPU_WALK=1`). One block a vertical
 strip of 108 columns of output by 128 rows, one thread a column of it and of
@@ -1074,8 +1076,49 @@ mxi find --gpu --timing imported.rflx                  # 39.9 s
 MXI_GPU_WALK=1 mxi find --gpu --timing imported.rflx   # and h5diff the tables
 ```
 
-The rule (item 43): judged against every CPU thread on its machine, 16.3 s,
-and recorded if it loses. If the walk's kernel time falls under the upload's
+**On Metal** (21 December). The same two kernels in `dext_metal.metal`,
+`dext_walk_u16` and `bslz4_decode`, transcribed as the three kernels there are
+from CUDA's: 16 bits, as everything on Metal, and the tests written as the
+kernels above write them, which agree with `dext.cc` under `-fno-fast-math`.
+The walk is wired as on CUDA (`MXI_GPU_WALK=1`, a pipeline of 128 threads);
+`bslz4_metal.cc` is the decoder's host, behind the same `bslz4_gpu.hh`, so
+`bench_bslz4_gpu` builds for either. On unified memory there is no upload:
+`mxi find` decodes into a buffer the GPU shares, so the decoder's question
+on the Mac is its time against a CPU thread's -- item 35 had decompression at
+16 per cent of the threads' time there -- and what the threads it frees are
+worth.
+
+No Metal compiler here, so three checks instead of one:
+
+* The shader source type-checked as C++ through a shim of the MSL library
+  (clean under `-Wall -Wextra`, as the existing kernels are), and the host
+  side against Apple's metal-cpp headers with stubs for what Linux lacks.
+* The kernels executed as written on the CPU: `tests/spots/metal_on_cpu`,
+  a threadgroup as real threads, barriers as `std::barrier`, a SIMD group's
+  prefix sums across its threads. Against `dext()` and `decompress::image()`:
+  24 synthetic frames through the walk, 72 chunks through the decoder, and 4
+  insulin frames through both -- all the same. A deliberate fault in the
+  Metal walk failed 15 frames. The harness found one thing, its own: a
+  `threadgroup` pointer it turned into a static shared by every SIMD group;
+  the decoder indexes its threadgroup array directly now, which is valid
+  Metal either way.
+* `ctest -R dext_gpu` on the Mac runs the walk against the CPU with the
+  rest; it is the first check by Apple's compiler.
+
+**What to run on the M4 Max**, each against the last:
+
+```sh
+cmake -S . -B build -DMXI_METAL=ON -DMETAL_CPP_DIR=... && cmake --build build -j
+ctest --test-dir build -R dext_gpu            # the walk against the CPU
+build/bench_dext_gpu 4362 4148 20 8           # beside the three kernels
+build/bench_bslz4_gpu master.nxs 200          # the decoder against a thread
+mxi find --gpu --timing imported.rflx
+MXI_GPU_WALK=1 mxi find --gpu --timing imported.rflx   # and h5diff the tables
+mxi find --timing imported.rflx                        # the CPU, a row at a time
+```
+
+The rule (item 43): judged against every CPU thread on its machine -- 16.3 s
+on the Ryzen -- and recorded if it loses. If the walk's kernel time falls under the upload's
 3.2 ms, the upload is the limit, at some 310 frames a second, and decoding
 on the card is next. Wiring that into `mxi find` means the pixel mask and the
 trusted range on the device too.

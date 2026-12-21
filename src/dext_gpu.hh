@@ -84,8 +84,9 @@ void fused(bool on);
 // The threshold a row at a time (dext_walk.hh): each thread one column of a
 // strip, walking down it with its windows' sums in registers, so the work a
 // pixel is constant in the windows' sizes. From MXI_GPU_WALK, "1" or "0"; off
-// by default, a sketch until it has been timed on a card. CUDA only, both
-// pixel types; it takes precedence over fused().
+// by default, a sketch until it has been timed on a card. CUDA, both pixel
+// types, and Metal, 16 bits as everything there; it takes precedence over
+// fused().
 bool walk();
 void walk(bool on);
 

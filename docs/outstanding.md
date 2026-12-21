@@ -477,10 +477,10 @@ history on 20 October: four closed, nine rewritten to what is now true.
   48d9667); compressed blocks sent to the device rather than frames (item
   35). The device's side of it is written and verified by emulation, not yet
   run on a card: `docs/gpu.md`, "The threshold a row at a time on the
-  device" -- the walk kernel (`MXI_GPU_WALK=1`), the decoder
-  (`bench_bslz4_gpu`), and two things found in the CUDA path as it is (a
-  fused multiply-add in the Poisson test; workers spinning in
-  `cudaStreamSynchronize`).
+  device" -- the walk kernel (`MXI_GPU_WALK=1`) and the decoder
+  (`bench_bslz4_gpu`), on CUDA and Metal, and two things found in the CUDA
+  path as it is (a fused multiply-add in the Poisson test; workers spinning
+  in `cudaStreamSynchronize`).
 * **43.** **try -- A device for each stage**, `docs/gpu.md`. Profile fitting,
   `mxi integrate --gpu`, single precision, is done for Metal: on an M4 Max, the
   16M sweep's integration 14.6 s against the CPU's 20.0, overlapped with reading

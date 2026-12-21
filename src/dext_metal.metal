@@ -511,3 +511,333 @@ kernel void dext_stage2_direct_u16(device const T *image_in [[buffer(0)]],
   emit_signal(image_in, mask_in, out, counter, capacity, k, in_range, m_sum,
               i_sum, lane);
 }
+
+// ---------------------------------------------------------------------------
+// The threshold a row at a time (MXI_GPU_WALK=1): dext_walk.hh's kernel, which
+// has the reasons, transcribed phase for phase, as dext_cuda.cu's three kernels
+// are above. dext_walk.hh's phases are the ones test_dext_walk runs on the CPU
+// against dext(); this is checked against the CPU by ctest -R dext_gpu.
+//
+// One threadgroup a strip of kWalkOut columns of output by kWalkRows rows, one
+// thread a column of it and of kWalkHalo halo columns either side, walking
+// down with its windows' column sums in registers: stage 0's count, sum and
+// sum of squares over 7 rows, stage 2's background count and sum over 11. The
+// row's windows are added from threadgroup memory; the erosion is two bit
+// histories. The tests are written as in the kernels above, which agree with
+// dext.cc bit for bit under -fno-fast-math.
+// ---------------------------------------------------------------------------
+
+constant int kWalkHalo = 10;    // 3 + 2 + 5: the windows, nested
+constant int kWalkThreads = 128;
+constant int kWalkOut = kWalkThreads - 2 * kWalkHalo;
+constant int kWalkRows = 128;
+
+kernel void dext_walk_u16(device const T *image_in [[buffer(0)]],
+                          device SignalPixel *out [[buffer(1)]],
+                          device atomic_uint *counter [[buffer(2)]],
+                          constant uint &capacity [[buffer(3)]],
+                          constant int &height [[buffer(4)]],
+                          constant int &width [[buffer(5)]],
+                          uint2 group [[threadgroup_position_in_grid]],
+                          uint2 tid [[thread_position_in_threadgroup]],
+                          uint lane [[thread_index_in_simdgroup]]) {
+  const R sigma_b = R(6.0);
+  const R sigma_s = R(3.0);
+
+  // A row's column sums, published for the window along the row, and stage
+  // 0's answer for the erosion's.
+  threadgroup W row_m[kWalkThreads];
+  threadgroup W row_i[kWalkThreads];
+  threadgroup W row_i2[kWalkThreads];
+  threadgroup uchar row_signal[kWalkThreads];
+  threadgroup W row_bm[kWalkThreads];
+  threadgroup W row_bi[kWalkThreads];
+
+  const int x = int(tid.x);
+  const int c0 = int(group.x) * kWalkOut;
+  const int r0 = int(group.y) * kWalkRows;
+  const int r1 = min(r0 + kWalkRows, height);
+  // The rows walked and where each stage runs: stage 0 at a = t - 3, stage 1
+  // at b = t - 5, stage 2 at c = t - 10, each over the rows the next needs.
+  const int start = max(0, r0 - kWalkHalo);
+  const int a_lo = max(0, r0 - 7);
+  const int a_hi = min(height, r1 + 7);
+  const int b_lo = max(0, r0 - 5);
+  const int b_hi = min(height, r1 + 5);
+  const int last = r1 - 1 + kWalkHalo;
+  // The thread's column; one outside the frame reads as masked.
+  const int j = c0 - kWalkHalo + x;
+  const bool inside = j >= 0 && j < width;
+
+  W m = 0;
+  W i = 0;
+  W i2 = 0;
+  W bm = 0;
+  W bi = 0;
+  // The last five rows' 5-wide ANDs, newest in bit 0; a row outside the frame
+  // or not walked passes. The last twelve rows' eroded mask: row b in bit 0,
+  // row c in bit 5, the row c - 6 leaving stage 2's window in bit 11.
+  uint across_history = 0x1fu;
+  uint eroded_history = 0u;
+
+  for (int t = start; t <= last; t++) {
+    const int a = t - 3;
+    const int b = t - 5;
+    const int c = t - 10;
+    const bool stage0 = a >= a_lo && a < a_hi;
+    const bool stage2 = c >= r0 && c < r1;
+
+    // Phase 1: row t into stage 0's column sums, row a - 4 out.
+    if (t < height) {
+      const T pixel = inside ? image_in[t * width + j] : kMasked;
+      const W valid = pixel >= kMasked ? W(0) : W(1);
+      const W p = valid * W(pixel);
+      m += valid;
+      i += p;
+      i2 += p * p;
+    }
+    if (stage0 && a - 4 >= start) {
+      const T pixel = inside ? image_in[(a - 4) * width + j] : kMasked;
+      const W valid = pixel >= kMasked ? W(0) : W(1);
+      const W p = valid * W(pixel);
+      m -= valid;
+      i -= p;
+      i2 -= p * p;
+    }
+    row_m[x] = m;
+    row_i[x] = i;
+    row_i2[x] = i2;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    // Phase 2: stage 0 at row a, the 7-wide window along the row.
+    if (stage0 && x >= 3 && x < kWalkThreads - 3) {
+      W m_sum = 0;
+      W i_sum = 0;
+      W i2_sum = 0;
+      for (int d = -3; d <= 3; d++) {
+        m_sum += row_m[x + d];
+        i_sum += row_i[x + d];
+        i2_sum += row_i2[x + d];
+      }
+      bool signal = false;
+      if (m_sum >= 2) {
+        const R mm = R(m_sum);
+        const R s = R(i_sum);
+        const R s2 = R(i2_sum);
+        signal = (mm * s2 - s * s - s * (mm - R(1))) >
+                 (s * sigma_b * precise::sqrt(R(2) * (mm - R(1))));
+      }
+      const T pixel = inside ? image_in[a * width + j] : kMasked;
+      row_signal[x] = (signal || pixel >= kMasked) ? uchar(1) : uchar(0);
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    // Phase 3: row a's AND across into the history; stage 1 at row b, and row
+    // b into stage 2's background sums; at stage 2's row c, row c - 6 out.
+    uint across = 1u;
+    if (stage0 && x >= 2 && x < kWalkThreads - 2)
+      across = (row_signal[x - 2] & row_signal[x - 1] & row_signal[x] &
+                row_signal[x + 1] & row_signal[x + 2])
+                   ? 1u
+                   : 0u;
+    across_history = ((across_history << 1) | across) & 0x1fu;
+    if (b >= b_lo && b < b_hi) {
+      const T pixel = inside ? image_in[b * width + j] : kMasked;
+      const bool eroded = pixel >= kMasked || across_history == 0x1fu;
+      eroded_history = ((eroded_history << 1) | (eroded ? 1u : 0u)) & 0xfffu;
+      const W valid = (pixel < kMasked && !eroded) ? W(1) : W(0);
+      bm += valid;
+      bi += valid * W(pixel);
+    } else {
+      eroded_history = (eroded_history << 1) & 0xfffu;
+    }
+    if (stage2 && c - 6 >= b_lo) {
+      const T pixel = inside ? image_in[(c - 6) * width + j] : kMasked;
+      const bool eroded = ((eroded_history >> 11) & 1u) != 0u;
+      const W valid = (pixel < kMasked && !eroded) ? W(1) : W(0);
+      bm -= valid;
+      bi -= valid * W(pixel);
+    }
+    row_bm[x] = bm;
+    row_bi[x] = bi;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    // The same for the whole threadgroup, so every thread of every SIMD group
+    // reaches the prefix sum below or none does. Phase 4 reads row_bm and
+    // row_bi; the next row writes them only after its first two barriers.
+    if (!stage2)
+      continue;
+
+    // Phase 4: stage 2 at row c, where a counting pixel survived the erosion.
+    bool signal = false;
+    T p = T(0);
+    R mean = R(0);
+    W m_sum = 0;
+    if (x >= kWalkHalo && x < kWalkHalo + kWalkOut && j < width) {
+      const T pixel = image_in[c * width + j];
+      p = pixel >= kMasked ? T(0) : pixel;
+      if (p > 0 && ((eroded_history >> 5) & 1u) != 0u) {
+        W i_sum = 0;
+        for (int d = -5; d <= 5; d++) {
+          m_sum += row_bm[x + d];
+          i_sum += row_bi[x + d];
+        }
+        mean = m_sum >= 2 ? R(i_sum) / R(m_sum) : R(0);
+        signal = R(p) >= (mean + sigma_s * precise::sqrt(mean));
+      }
+    }
+
+    // The compacted write, as emit_signal has it.
+    const uint want = signal ? 1u : 0u;
+    const uint rank = simd_prefix_exclusive_sum(want);
+    const uint total = simd_sum(want);
+    uint base = 0;
+    if (lane == 0 && total != 0u)
+      base = atomic_fetch_add_explicit(counter, total, memory_order_relaxed);
+    base = simd_broadcast_first(base);
+    if (signal && base + rank < capacity) {
+      SignalPixel pixel;
+      pixel.index = uint(c * width + j);
+      pixel.value = uint(p);
+      pixel.background = float(mean);
+      pixel.population = ushort(m_sum);
+      pixel.reserved = 0;
+      out[base + rank] = pixel;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// A bitshuffle+LZ4 chunk decoded on the GPU: bslz4_device.hh's decoder, which
+// has the reasons, transcribed. One SIMD group a bitshuffle block, its LZ4 into
+// threadgroup memory and the bit transpose undone from there into the frame.
+// The group parses each sequence together, every lane reading the same bytes,
+// and copies apart; a back-reference that overlaps what it writes is copied in
+// pieces no longer than its offset, so no lane reads what another writes.
+// bench_bslz4_gpu checks every frame against decompress::image().
+// ---------------------------------------------------------------------------
+
+constant uint kDecodeGroups = 2;      // SIMD groups a threadgroup
+constant uint kDecodeBytes = 8192;    // the largest block: bitshuffle's default
+
+kernel void bslz4_decode(device const uchar *chunk [[buffer(0)]],
+                         constant uint &chunk_size [[buffer(1)]],
+                         device const uint *offsets [[buffer(2)]],
+                         constant uint &blocks [[buffer(3)]],
+                         constant uint &block_elements [[buffer(4)]],
+                         constant uint &last_elements [[buffer(5)]],
+                         constant uint &element [[buffer(6)]],
+                         device uchar *frame [[buffer(7)]],
+                         device atomic_uint *failed [[buffer(8)]],
+                         uint group [[threadgroup_position_in_grid]],
+                         uint simd [[simdgroup_index_in_threadgroup]],
+                         uint lane [[thread_index_in_simdgroup]],
+                         uint lanes [[threads_per_simdgroup]]) {
+  threadgroup uchar scratch[kDecodeGroups][kDecodeBytes];
+
+  // The same for the whole SIMD group, which leaves together; nothing below
+  // waits on the other group.
+  const uint b = group * kDecodeGroups + simd;
+  if (b >= blocks)
+    return;
+  const uint elements = b + 1 == blocks ? last_elements : block_elements;
+  const uint bytes = elements * element;
+  bool good = bytes <= kDecodeBytes && offsets[b] + 4 <= chunk_size;
+
+  uint n = 0;
+  device const uchar *src = chunk;
+  if (good) {
+    device const uchar *p = chunk + offsets[b];
+    n = (uint(p[0]) << 24) | (uint(p[1]) << 16) | (uint(p[2]) << 8) | uint(p[3]);
+    good = n <= chunk_size - offsets[b] - 4;
+    src = p + 4;
+  }
+
+  // LZ4: literals, then a back-reference, until the input ends.
+  uint ip = 0;
+  uint op = 0;
+  while (good && ip < n) {
+    const uint token = src[ip++];
+    uint literals = token >> 4;
+    if (literals == 15) {
+      uint more = 255;
+      while (good && more == 255) {
+        if (ip >= n) {
+          good = false;
+          break;
+        }
+        more = src[ip++];
+        literals += more;
+      }
+    }
+    if (!good || literals > n - ip || literals > bytes - op) {
+      good = false;
+      break;
+    }
+    for (uint k = lane; k < literals; k += lanes)
+      scratch[simd][op + k] = src[ip + k];
+    ip += literals;
+    op += literals;
+    if (ip == n)
+      break; // the last sequence is literals only
+    if (n - ip < 2) {
+      good = false;
+      break;
+    }
+    const uint offset = uint(src[ip]) | (uint(src[ip + 1]) << 8);
+    ip += 2;
+    if (offset == 0 || offset > op) {
+      good = false;
+      break;
+    }
+    uint length = (token & 15u) + 4;
+    if ((token & 15u) == 15u) {
+      uint more = 255;
+      while (good && more == 255) {
+        if (ip >= n) {
+          good = false;
+          break;
+        }
+        more = src[ip++];
+        length += more;
+      }
+    }
+    if (!good || length > bytes - op) {
+      good = false;
+      break;
+    }
+    // The literals just written may be what the match reads.
+    simdgroup_barrier(mem_flags::mem_threadgroup);
+    const uint piece = offset < lanes ? offset : lanes;
+    for (uint done = 0; done < length; done += piece) {
+      const uint count = length - done < piece ? length - done : piece;
+      const uint to = op + done;
+      for (uint k = lane; k < count; k += lanes)
+        scratch[simd][to + k] = scratch[simd][to + k - offset];
+      simdgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    op += length;
+  }
+  simdgroup_barrier(mem_flags::mem_threadgroup);
+  if (!good || op != bytes) {
+    if (lane == 0)
+      atomic_fetch_add_explicit(failed, 1u, memory_order_relaxed);
+    return;
+  }
+
+  // The transpose undone: bit j of element e is bit e % 8 of byte e / 8 of
+  // the j-th row of elements / 8 bytes; a lane takes eight elements at a time.
+  const uint stride = elements / 8;
+  device uchar *const at = frame + b * block_elements * element;
+  for (uint q = lane; q < stride; q += lanes) {
+    uint value[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    for (uint jj = 0; jj < 8 * element; jj++) {
+      const uint byte = scratch[simd][jj * stride + q];
+      for (uint r = 0; r < 8; r++)
+        value[r] |= ((byte >> r) & 1u) << jj;
+    }
+    for (uint r = 0; r < 8; r++)
+      for (uint e = 0; e < element; e++)
+        at[(8 * q + r) * element + e] = uchar(value[r] >> (8 * e));
+  }
+}

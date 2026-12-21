@@ -543,11 +543,11 @@ int main(int argc, char **argv) {
                 cpu.median / timings[best_a][best_b].median);
   }
 
-  // The threshold a row at a time (dext_walk.hh), on CUDA: the same frame,
-  // checked against the same reference before it is timed; then where its
-  // time goes -- the upload against the one kernel -- and, if asked, under
-  // concurrency.
-  if (std::string(mxi::gpu::backend()) == "CUDA") {
+  // The threshold a row at a time (dext_walk.hh), on CUDA or Metal: the same
+  // frame, checked against the same reference before it is timed; then where
+  // its time goes -- the upload, zero on Metal, against the one kernel -- and,
+  // if asked, under concurrency.
+  {
     mxi::gpu::walk(true);
     std::vector<SignalPixel> walked;
     const Timing walk = time_windows(windows[best_a], windows[best_b], frame,

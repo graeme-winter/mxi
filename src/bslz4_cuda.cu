@@ -92,6 +92,8 @@ Decoder::~Decoder() {
   delete state_;
 }
 
+const char *Decoder::backend() { return "CUDA"; }
+
 bool Decoder::available() {
   int devices = 0;
   return cudaGetDeviceCount(&devices) == cudaSuccess && devices > 0;

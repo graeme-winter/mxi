@@ -46,6 +46,7 @@
 #include <string>
 #include <unordered_map>
 
+#include "dext_walk.hh"
 #include "signal_order.hh"
 
 // The compiled shader, embedded by CMake so that the binary carries its own
@@ -100,7 +101,8 @@ public:
   void ensure_pipelines() {
     std::call_once(once_, [this] { build(); });
     if (stage0_direct_ == nullptr || stage0_tile_ == nullptr ||
-        stage2_tile_ == nullptr || stage2_direct_ == nullptr)
+        stage2_tile_ == nullptr || stage2_direct_ == nullptr ||
+        walk_ == nullptr)
       throw std::runtime_error("Metal: the signal kernels are not available");
   }
 
@@ -114,17 +116,20 @@ public:
   MTL::ComputePipelineState *stage2(Window window) const {
     return window == Window::Tile ? stage2_tile_ : stage2_direct_;
   }
+  MTL::ComputePipelineState *walk() const { return walk_; }
 
 private:
   Device() : device_(mxi::metal::device()) {}
 
-  MTL::ComputePipelineState *pipeline(MTL::Library *library, const char *name) {
+  MTL::ComputePipelineState *pipeline(MTL::Library *library, const char *name,
+                                      NS::UInteger threads = 1024) {
     // stage2's tile is the threadgroup plus its halo, so the kernel is only
     // correct at 32 x 32: 1024 threads a threadgroup (mxi::metal::pipeline
-    // checks the pipeline's own limit).
+    // checks the pipeline's own limit). The walk's threadgroup is a strip's
+    // columns, 128.
     std::string why;
     MTL::ComputePipelineState *state =
-        mxi::metal::pipeline(device_, library, name, 1024, &why);
+        mxi::metal::pipeline(device_, library, name, threads, &why);
     if (state == nullptr)
       throw std::runtime_error("Metal: " + why);
     return state;
@@ -147,6 +152,8 @@ private:
     stage1_ = pipeline(library, "dext_stage1_u16");
     stage2_tile_ = pipeline(library, "dext_stage2_u16");
     stage2_direct_ = pipeline(library, "dext_stage2_direct_u16");
+    walk_ = pipeline(library, "dext_walk_u16",
+                     static_cast<NS::UInteger>(mxi::dext_walk::kThreads));
     library->release();
   }
 
@@ -157,7 +164,15 @@ private:
   MTL::ComputePipelineState *stage1_ = nullptr;
   MTL::ComputePipelineState *stage2_tile_ = nullptr;
   MTL::ComputePipelineState *stage2_direct_ = nullptr;
+  MTL::ComputePipelineState *walk_ = nullptr;
 };
+
+// dext_metal.metal writes the walk's shape out as constants of its own, as it
+// cannot include dext_walk.hh; the host dispatches by dext_walk.hh's. They are
+// one shape or the kernel reads past its threadgroup arrays.
+static_assert(mxi::dext_walk::kHalo == 10 && mxi::dext_walk::kThreads == 128 &&
+                  mxi::dext_walk::kOut == 108 && mxi::dext_walk::kRows == 128,
+              "dext_metal.metal's kWalk* constants must match dext_walk.hh");
 
 // host_alloc hands out the contents pointer of a shared buffer and the caller
 // keeps only that, so find() needs a way back from the pointer to the buffer it
@@ -457,8 +472,12 @@ std::int32_t find(const T *image_in, std::vector<SignalPixel> &signal_out,
 
     const Window window0 = stage0_window();
     const Window window2 = stage2_window();
+    const bool by_rows = walk();
 
-    internal::announce_windows(window0, window2);
+    if (by_rows)
+      internal::announce_walk();
+    else
+      internal::announce_windows(window0, window2);
 
     const MTL::Size group(32, 32, 1);
     const MTL::Size grid((width + 31) / 32, (height + 31) / 32, 1);
@@ -499,6 +518,26 @@ std::int32_t find(const T *image_in, std::vector<SignalPixel> &signal_out,
       encoder->dispatchThreadgroups(grid, group);
     };
 
+    // The threshold a row at a time: one dispatch, a threadgroup a strip of
+    // the frame (dext_walk.hh), writing the packed list itself.
+    const auto encode_walk = [&](MTL::ComputeCommandEncoder *encoder) {
+      encoder->setComputePipelineState(backend_device.walk());
+      encoder->setBuffer(in, 0, 0);
+      encoder->setBuffer(scratch, 0, 1);
+      encoder->setBuffer(counter, 0, 2);
+      encoder->setBytes(&capacity, sizeof(capacity), 3);
+      encoder->setBytes(&rows, sizeof(rows), 4);
+      encoder->setBytes(&columns, sizeof(columns), 5);
+      encoder->dispatchThreadgroups(
+          MTL::Size(static_cast<NS::UInteger>(
+                        mxi::dext_walk::blocks_across(columns)),
+                    static_cast<NS::UInteger>(
+                        mxi::dext_walk::blocks_down(rows)),
+                    1),
+          MTL::Size(static_cast<NS::UInteger>(mxi::dext_walk::kThreads), 1,
+                    1));
+    };
+
     // Submit one stage in its own command buffer and return the GPU time it
     // took. Only reached when profiling: three submissions and three waits per
     // frame is not what a production frame should pay, and the serialisation
@@ -523,7 +562,12 @@ std::int32_t find(const T *image_in, std::vector<SignalPixel> &signal_out,
       return (buffer->GPUEndTime() - buffer->GPUStartTime()) * 1000.0;
     };
 
-    if (timing) {
+    if (timing && by_rows) {
+      StageTimes times;
+      times.upload = upload_ms;
+      times.fused = run_alone("the walk", encode_walk);
+      internal::set_stage_times(times);
+    } else if (timing) {
       StageTimes times;
       times.upload = upload_ms;
       times.stage0 = run_alone("stage0", encode_stage0);
@@ -547,9 +591,13 @@ std::int32_t find(const T *image_in, std::vector<SignalPixel> &signal_out,
       if (encoder == nullptr)
         throw std::runtime_error("Metal: could not create a compute encoder");
 
-      encode_stage0(encoder);
-      encode_stage1(encoder);
-      encode_stage2(encoder);
+      if (by_rows) {
+        encode_walk(encoder);
+      } else {
+        encode_stage0(encoder);
+        encode_stage1(encoder);
+        encode_stage2(encoder);
+      }
 
       encoder->endEncoding();
       commands->commit();
