@@ -1005,7 +1005,8 @@ on a GPU; both are written, verified bit for bit on the CPU, and the CUDA
 built with nvcc 12.0 for sm_89, the 4060's. Metal, the easier to test, is
 first to run: "On Metal", below.
 
-**The walk** (`src/dext_walk.hh`, `MXI_GPU_WALK=1`). One block a vertical
+**The walk** (`src/dext_walk.hh`; `--gpu`'s default now, `--gpu
+--whole-frame` for the three kernels). One block a vertical
 strip of 108 columns of output by 128 rows, one thread a column of it and of
 10 halo columns either side. The thread walks down its column a row at a time
 with its windows' column sums in registers -- stage 0's count, sum and sum of
@@ -1026,7 +1027,7 @@ will cost some of it.
   (547,192 signal pixels).
 * The tests use the device's rounding intrinsics (`__fmul_rn` and the rest),
   which are never fused: nvcc's PTX for the walk has no `fma` at all.
-* Wired: `mxi find --gpu` with `MXI_GPU_WALK=1`, both pixel types, in place of
+* Wired: `mxi find --gpu` (at first behind `MXI_GPU_WALK=1`), both pixel types, in place of
   the three kernels or the fused one. `ctest -R dext_gpu` checks it against
   the CPU; `bench_dext_gpu` times it beside them, with the upload apart.
 
@@ -1072,15 +1073,15 @@ cmake -S . -B build -DMXI_CUDA=ON && cmake --build build -j
 ctest --test-dir build -R dext_gpu            # the walk against the CPU
 build/bench_dext_gpu 4362 4148 20 8           # its kernel time and upload
 build/bench_bslz4_gpu master.nxs 200          # decode on the card or the CPU
-mxi find --gpu --timing imported.rflx                  # 39.9 s
-MXI_GPU_WALK=1 mxi find --gpu --timing imported.rflx   # and h5diff the tables
+mxi find --gpu --whole-frame --timing imported.rflx    # the three kernels, 39.9 s
+mxi find --gpu --timing imported.rflx                  # the walk: h5diff them
 ```
 
 **On Metal** (21 December). The same two kernels in `dext_metal.metal`,
 `dext_walk_u16` and `bslz4_decode`, transcribed as the three kernels there are
 from CUDA's: 16 bits, as everything on Metal, and the tests written as the
 kernels above write them, which agree with `dext.cc` under `-fno-fast-math`.
-The walk is wired as on CUDA (`MXI_GPU_WALK=1`, a pipeline of 128 threads);
+The walk is wired as on CUDA (a pipeline of 128 threads);
 `bslz4_metal.cc` is the decoder's host, behind the same `bslz4_gpu.hh`, so
 `bench_bslz4_gpu` builds for either. On unified memory there is no upload:
 `mxi find` decodes into a buffer the GPU shares, so the decoder's question
@@ -1119,7 +1120,7 @@ frames, 16 threads, 164173 spots every way:
 clock, a frame 1.73 ms round trip, 1174 frames a second from 8 workers --
 against 4.18 ms and 284 for the three kernels at their best (both tiles).
 So **the walk is Metal's default** (`internal::default_walk()`), and
-`MXI_GPU_WALK=0` keeps the three kernels, which `ctest -R dext_gpu` and
+`--gpu --whole-frame` keeps the three kernels, which `ctest -R dext_gpu` and
 `bench_dext_gpu` still run, by name. CUDA kept the three until the walk was
 timed on a card ("On CUDA", below: now its default too).
 
@@ -1155,7 +1156,7 @@ cmake -S . -B build -DMXI_METAL=ON -DMETAL_CPP_DIR=... && cmake --build build -j
 ctest --test-dir build -R dext_gpu            # the walk against the CPU
 build/bench_dext_gpu 4362 4148 20 8           # beside the three kernels
 build/bench_bslz4_gpu master.nxs 200 16       # the decoder against 16 threads
-MXI_GPU_WALK=0 mxi find --gpu --timing imported.rflx  # the three kernels
+mxi find --gpu --whole-frame --timing imported.rflx    # the three kernels
 mxi find --gpu --timing imported.rflx                  # the walk: h5diff them
 mxi find --timing imported.rflx                        # the CPU, a row at a time
 ```
@@ -1176,8 +1177,11 @@ Measured by Graeme on the Ryzen 9950X and its RTX 4060, the 16M sweep:
 | the walk | 4.60 ms (1.16 of kernel) | 308 frames/s | 18.6 s |
 
 The same 164173 spots from 6743635 signal pixels. So **the walk is CUDA's
-default too**, both pixel types; `MXI_GPU_WALK=0` keeps the three kernels,
-which `ctest -R dext_gpu` and `bench_dext_gpu` still run by name.
+default too**, both pixel types. `--whole-frame` chooses between them on the
+GPU as it does on the CPU: `mxi find --gpu --whole-frame` runs the three
+kernels, the reference (no environment variable: `MXI_GPU_WALK`, which
+switched it while it was tried, is gone). `ctest -R dext_gpu` and
+`bench_dext_gpu` still run both by name.
 
 It does not beat the CPU on this machine: 18.6 s against 16.3 for 32 threads
 a row at a time. The upload, 2.73 ms a frame at about 13 GB/s on eight PCIe

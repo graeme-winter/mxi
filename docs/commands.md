@@ -89,10 +89,12 @@ sweep's images are; or an NXmx master file directly.
                      series, threads, mask and grouping
   -g, --gpu          run the threshold on the GPU; 16-bit only under
                      Metal, which has no double precision
-  --whole-frame      on the CPU, each frame decompressed whole and then
-                     thresholded, rather than a block and a row at a time:
-                     the same spots, slower and in more memory; the
-                     reference the default is tested against
+  --whole-frame      each frame thresholded whole rather than a row at
+                     a time: on the CPU decompressed whole and then
+                     thresholded, with --gpu the three kernels rather
+                     than one walking down each strip. The same spots,
+                     slower; the reference the default is tested
+                     against
   --gpu-force        32-bit frames narrowed to 16 bits, so that a GPU of
                      16 bits only takes them: the bad-pixel and
                      the 16-bit one, every other count as it is, stopping at

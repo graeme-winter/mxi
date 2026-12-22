@@ -206,6 +206,11 @@ struct Options {
   // (dext.hh), the reference the default is tested against. The same spots
   // either way. The GPU, and --gpu-force's narrowing, take whole frames.
   bool stream = true;
+  // --whole-frame as given: on the CPU, the reference above; with --gpu, the
+  // three kernels (whole frames, staged) rather than the walk (a row at a
+  // time down each strip, dext_walk.hh), which is the device's default. The
+  // same spots every way.
+  bool whole_frame = false;
   bool timing = false;
   bool shoeboxes = true;
   // Hot pixels: signal on hot_fraction of the images or more, said always,
@@ -266,11 +271,12 @@ void usage(const char *program, mxi::Stream to = mxi::Stream::err) {
       "                     series, threads, mask and grouping\n"
       "  -g, --gpu          run the threshold on the GPU; 16-bit only under\n"
       "                     Metal, which has no double precision\n"
-      "  --whole-frame      on the CPU, each frame decompressed whole and then\n"
-      "                     thresholded, rather than a block and a row at a "
-      "time:\n"
-      "                     the same spots, slower and in more memory; the\n"
-      "                     reference the default is tested against\n"
+      "  --whole-frame      each frame thresholded whole rather than a row at\n"
+      "                     a time: on the CPU decompressed whole and then\n"
+      "                     thresholded, with --gpu the three kernels rather\n"
+      "                     than one walking down each strip. The same spots,\n"
+      "                     slower; the reference the default is tested\n"
+      "                     against\n"
       "  --gpu-force        32-bit frames narrowed to 16 bits, so that a GPU "
       "of\n"
       "                     16 bits only takes them: the bad-pixel and\n"
@@ -423,8 +429,9 @@ bool parse_options(int argc, char **argv, Options *options) {
   options->gpu_force = args.has("--gpu-force");
   // A row at a time on the CPU unless asked otherwise; the GPU and
   // --gpu-force's narrowing take whole frames.
+  options->whole_frame = args.has("--whole-frame");
   options->stream =
-      !(args.has("--whole-frame") || options->gpu || options->gpu_force);
+      !(options->whole_frame || options->gpu || options->gpu_force);
   options->grouping.subtract_background = args.has("--subtract-background");
   options->timing = args.has("--timing");
   if (args.has("--verbose"))
@@ -1034,6 +1041,8 @@ std::int32_t find_one(Options options, std::size_t index, mxi::Timing &timing,
                                  mxi::gpu::backend() + " device was found: " +
                                  mxi::gpu::unavailable_reason());
       }
+      // A row at a time unless asked otherwise, as on the CPU.
+      mxi::gpu::walk(!options.whole_frame);
       on_device = true;
 #else
       throw std::runtime_error(
@@ -1110,7 +1119,8 @@ std::int32_t find_one(Options options, std::size_t index, mxi::Timing &timing,
               static_cast<std::uint64_t>(info.height),
               source->describe().c_str(), options.threads,
               options.threads == 1 ? "" : "s",
-              options.gpu ? "GPU"
+              options.gpu ? (options.whole_frame ? "GPU, whole frames"
+                                                 : "GPU, a row at a time")
                           : (options.stream ? "CPU, a row at a time"
                                             : "CPU, whole frames"));
   if (info.masked_pixels > 0)

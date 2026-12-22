@@ -513,7 +513,7 @@ kernel void dext_stage2_direct_u16(device const T *image_in [[buffer(0)]],
 }
 
 // ---------------------------------------------------------------------------
-// The threshold a row at a time (the default; MXI_GPU_WALK=0 for the three): dext_walk.hh's kernel, which
+// The threshold a row at a time (the default; --whole-frame for the three): dext_walk.hh's kernel, which
 // has the reasons, transcribed phase for phase, as dext_cuda.cu's three kernels
 // are above. dext_walk.hh's phases are the ones test_dext_walk runs on the CPU
 // against dext(); this is checked against the CPU by ctest -R dext_gpu.

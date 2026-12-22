@@ -83,16 +83,6 @@ void resolve_windows() {
   chosen_walk.store(internal::default_walk(), std::memory_order_relaxed);
   resolve_one("STAGE0", chosen0);
   resolve_one("STAGE2", chosen2);
-  if (const char *asked = std::getenv("MXI_GPU_WALK")) {
-    if (std::strcmp(asked, "1") == 0)
-      chosen_walk.store(true, std::memory_order_relaxed);
-    else if (std::strcmp(asked, "0") == 0)
-      chosen_walk.store(false, std::memory_order_relaxed);
-    else
-      mxi::eprint("warning: MXI_GPU_WALK=%s is not '1' or '0'; "
-                  "leaving it alone\n",
-                  asked);
-  }
   if (const char *asked = std::getenv("MXI_GPU_FUSED")) {
     if (std::strcmp(asked, "1") == 0)
       chosen_fused.store(true, std::memory_order_relaxed);

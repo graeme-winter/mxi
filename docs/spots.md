@@ -663,7 +663,10 @@ part the two copies of the tests.
 So a row at a time became the default (item 105, closed), and
 `--whole-frame` keeps the reference: `dext()`, the given code, which the
 tests and `tests/spots/regression.sh` compare it with byte for byte. The GPU
-and `--gpu-force`'s narrowing take whole frames, as before. `--timing`
+and `--gpu-force`'s narrowing take whole frames, as before. On the GPU the
+threshold is a row at a time too -- one kernel walking down each strip of
+columns, the default since 22 December -- and `--gpu --whole-frame` runs the
+three kernels, the reference there (`docs/gpu.md`, "On CUDA"). `--timing`
 reports decompressing and thresholding as one line when they are
 interleaved.
 

@@ -561,8 +561,8 @@ int main(int argc, char **argv) {
                   "ctest -R dext_gpu\n");
       return 1;
     }
-    std::printf("\na row at a time, one kernel (the default; MXI_GPU_WALK=0 for the "
-                "three):\n");
+    std::printf("\na row at a time, one kernel (the default; mxi find --gpu "
+                "--whole-frame for the three):\n");
     report("walk", walk, pixels);
 
     mxi::gpu::profile_stages(true);
