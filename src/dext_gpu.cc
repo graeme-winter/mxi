@@ -43,6 +43,7 @@ std::atomic<Window> chosen2{Window::Tile};
 std::once_flag chosen_once;
 
 std::atomic<bool> chosen_fused{false};
+std::atomic<bool> chosen_walk{false};
 std::atomic<bool> profiling{false};
 std::atomic<bool> reporting{true};
 
@@ -79,6 +80,7 @@ void resolve_one(const char *name_suffix, std::atomic<Window> &into) {
 void resolve_windows() {
   chosen0.store(internal::default_stage0_window(), std::memory_order_relaxed);
   chosen2.store(internal::default_stage2_window(), std::memory_order_relaxed);
+  chosen_walk.store(internal::default_walk(), std::memory_order_relaxed);
   resolve_one("STAGE0", chosen0);
   resolve_one("STAGE2", chosen2);
   if (const char *asked = std::getenv("MXI_GPU_FUSED")) {
@@ -131,6 +133,16 @@ void fused(bool on) {
   chosen_fused.store(on, std::memory_order_relaxed);
 }
 
+bool walk() {
+  std::call_once(chosen_once, resolve_windows);
+  return chosen_walk.load(std::memory_order_relaxed);
+}
+
+void walk(bool on) {
+  std::call_once(chosen_once, resolve_windows);
+  chosen_walk.store(on, std::memory_order_relaxed);
+}
+
 void profile_stages(bool on) { profiling.store(on, std::memory_order_relaxed); }
 
 bool profile_stages() { return profiling.load(std::memory_order_relaxed); }
@@ -164,6 +176,14 @@ void announce_fused() {
   if (announced.exchange(4, std::memory_order_relaxed) == 4)
     return;
   mxi::eprint("%s: the three stages fused, one kernel\n", backend());
+}
+
+void announce_walk() {
+  if (!reporting.load(std::memory_order_relaxed))
+    return;
+  if (announced.exchange(5, std::memory_order_relaxed) == 5)
+    return;
+  mxi::eprint("%s: the threshold a row at a time, one kernel\n", backend());
 }
 
 } // namespace internal

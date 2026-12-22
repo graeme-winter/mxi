@@ -9,7 +9,11 @@ removed: reading frames around HDF5's lock. Paused: background and summation
 spot finder's GPU threshold, written and running on Metal and CUDA, is in
 `docs/spots.md`. A discrete card is fed over PCIe, where Apple's shares the
 CPU's memory: what that costs, on a Ryzen with an RTX 4060, is in "A card on
-PCIe" at the end. Within each part the sections are as they were written: a
+PCIe" near the end. The spot finder's threshold a row at a time on the
+device, and the chunk decompressed there, for CUDA and Metal, written and
+verified but not yet run on a GPU: "The threshold a row at a time on the
+device", last. Within each
+part the sections are as they were written: a
 later one can overturn an earlier one, and says so.
 
 ## A device for each stage: what to try, and how to judge it
@@ -986,3 +990,207 @@ Integration 95 s. Growing CUDA's pinned and device buffers by half again, not to
 each batch, changed nothing measurable. What would move it is structural --
 boxes built where the device reads them, so no packing; counts as 16 bits --
 `docs/outstanding.md` item 11.
+
+## The threshold a row at a time on the device
+
+21 December 2026, after the CPU's threshold went a row at a time (item 105):
+the 16M sweep on the Ryzen 9 9950X in 16.3 s on 32 CPU threads, against 39.9
+with `--gpu` on its RTX 4060. The card had become the slower way. Two things
+cost it (item 35). The kernels, 8.9 ms a frame, sum every window pixel by
+pixel: 49 loads a pixel for stage 0, 25 for stage 1, 121 for stage 2. And the
+frame crosses eight PCIe lanes decompressed, 36 MB in 3.2 ms. The CPU's answer
+to both was to stream: windows as running sums, a frame never whole. These are
+the same two ideas on the device, for CUDA and for Metal. Neither is yet run
+on a GPU; both are written, verified bit for bit on the CPU, and the CUDA
+built with nvcc 12.0 for sm_89, the 4060's. Metal, the easier to test, is
+first to run: "On Metal", below.
+
+**The walk** (`src/dext_walk.hh`; `--gpu`'s default now, `--gpu
+--whole-frame` for the three kernels). One block a vertical
+strip of 108 columns of output by 128 rows, one thread a column of it and of
+10 halo columns either side. The thread walks down its column a row at a time
+with its windows' column sums in registers -- stage 0's count, sum and sum of
+squares over 7 rows, stage 2's background count and sum over 11 -- a row in,
+a row out. The block publishes the sums to shared memory and each thread adds
+its 7 or 11 neighbours along the row. The erosion is two bit histories in a
+register. The work a pixel is constant in the windows' sizes: about 600 SASS
+instructions a row-step, 3 barriers, 37 registers and 2.7 KB of shared memory
+a block at 16 bits (48 and 5.2 KB at 32), no spills. Counting issue slots, a
+16M frame is about 1 ms of a 4060 at perfect issue, against the three
+kernels' 7.9 ms measured. A guess, not a measurement: barriers and latency
+will cost some of it.
+
+* Verified: `spots_dext_walk_*` run the kernel's phases thread by thread
+  against `dext()` on 36 sizes that cross the strips every way, both pixel
+  types and wrapping sums, every field the same; two deliberate errors in the
+  kernel were each caught. The emulation matches on all 300 insulin frames too
+  (547,192 signal pixels).
+* The tests use the device's rounding intrinsics (`__fmul_rn` and the rest),
+  which are never fused: nvcc's PTX for the walk has no `fma` at all.
+* Wired: `mxi find --gpu` (at first behind `MXI_GPU_WALK=1`), both pixel types, in place of
+  the three kernels or the fused one. `ctest -R dext_gpu` checks it against
+  the CPU; `bench_dext_gpu` times it beside them, with the upload apart.
+
+**Decompressing on the device** (`src/bslz4_device.hh`, `src/bslz4_cuda.cu`,
+`bench_bslz4_gpu`). A bitshuffle chunk is a header and independent blocks of
+8 KB of pixels. The host walks the size prefixes for an index (a few thousand
+reads); on the device one warp takes one block, decodes its LZ4 into shared
+memory and undoes the bit transpose into the frame. The warp parses each
+sequence together, every lane reading the same bytes, and copies apart. A
+back-reference that overlaps what it writes goes in pieces no longer than its
+offset. The insulin frames compress 8.6 times and the 16M sweep's about 13
+(10 GB in 3600 frames), so the upload on the 4060 would fall from 3.2 ms to
+some 0.25. The kernel is 66 registers and 32 KB of shared memory a block of
+four warps, 12 warps an SM on Ada: latency-bound, by choice, until measured.
+
+* Verified: `spots_bslz4_device` decodes as `decompress::image()` for blocks
+  of 8 elements to the largest a warp takes, last blocks cut short, raw tails
+  of 1 to 7 elements, both pixel types; a damaged chunk refused or kept within
+  the frame; all 300 insulin chunks the same.
+* Not wired into `mxi find`: there the CPU also applies the detector's mask
+  and the trusted range to the decompressed frame, which would have to move
+  onto the device with it. `bench_bslz4_gpu master.nxs [frames]` times the
+  two routes on real frames, and reads every device frame back and compares
+  it before reporting a time.
+
+**Found on the way, in the kernels as they are.**
+
+* nvcc fuses the Poisson test's multiply and add, `mean + 3 * sqrt(mean)`,
+  in `stage2`, `stage2_direct` and the fused kernel (`fma.rn.f32` in its PTX;
+  nvcc's default is `--fmad=true`). The card rounds once where `dext()`
+  rounds twice. A pixel whose count sits within an ulp of its threshold can
+  fall the other way. Rare -- the 16M sweep's tables agreed -- and mended by
+  the intrinsics, as in the walk, or `--fmad=false` for `dext_cuda.cu`.
+* Nothing sets the CUDA scheduling flag, so every worker spins in
+  `cudaStreamSynchronize` while its frame runs: the `--gpu` run's 865
+  CPU-seconds against 40 of wall. `cudaDeviceScheduleBlockingSync` would give
+  those cores back, at some latency a frame.
+
+**What to run on the Ryzen**, each against the last:
+
+```sh
+cmake -S . -B build -DMXI_CUDA=ON && cmake --build build -j
+ctest --test-dir build -R dext_gpu            # the walk against the CPU
+build/bench_dext_gpu 4362 4148 20 8           # its kernel time and upload
+build/bench_bslz4_gpu master.nxs 200          # decode on the card or the CPU
+mxi find --gpu --whole-frame --timing imported.rflx    # the three kernels, 39.9 s
+mxi find --gpu --timing imported.rflx                  # the walk: h5diff them
+```
+
+**On Metal** (21 December). The same two kernels in `dext_metal.metal`,
+`dext_walk_u16` and `bslz4_decode`, transcribed as the three kernels there are
+from CUDA's: 16 bits, as everything on Metal, and the tests written as the
+kernels above write them, which agree with `dext.cc` under `-fno-fast-math`.
+The walk is wired as on CUDA (a pipeline of 128 threads);
+`bslz4_metal.cc` is the decoder's host, behind the same `bslz4_gpu.hh`, so
+`bench_bslz4_gpu` builds for either. On unified memory there is no upload:
+`mxi find` decodes into a buffer the GPU shares, so the decoder's question
+on the Mac is its time against a CPU thread's -- item 35 had decompression at
+16 per cent of the threads' time there -- and what the threads it frees are
+worth.
+
+No Metal compiler here, so three checks instead of one:
+
+* The shader source type-checked as C++ through a shim of the MSL library
+  (clean under `-Wall -Wextra`, as the existing kernels are), and the host
+  side against Apple's metal-cpp headers with stubs for what Linux lacks.
+* The kernels executed as written on the CPU: `tests/spots/metal_on_cpu`,
+  a threadgroup as real threads, barriers as `std::barrier`, a SIMD group's
+  prefix sums across its threads. Against `dext()` and `decompress::image()`:
+  24 synthetic frames through the walk, 72 chunks through the decoder, and 4
+  insulin frames through both -- all the same. A deliberate fault in the
+  Metal walk failed 15 frames. The harness found one thing, its own: a
+  `threadgroup` pointer it turned into a static shared by every SIMD group;
+  the decoder indexes its threadgroup array directly now, which is valid
+  Metal either way.
+* `ctest -R dext_gpu` on the Mac runs the walk against the CPU with the
+  rest; it is the first check by Apple's compiler.
+
+**Measured on the M4 Max** (Graeme, 22 December), the 16M sweep of 3600
+frames, 16 threads, 164173 spots every way:
+
+| | wall | the threads' time |
+| --- | --- | --- |
+| CPU, a row at a time | 24.8 s | 343 thread-s decompressing and thresholding |
+| `--gpu`, the three kernels | 14.3 s | 126 waiting on the GPU, 61 decompressing |
+| `--gpu`, the walk | 5.85 s | 8.7 waiting on the GPU, 61.5 decompressing |
+
+`h5diff` of the walk's table and the three kernels': the time stamps only.
+`bench_dext_gpu` on the 16M frame: the walk's kernel 0.82 ms by the GPU's
+clock, a frame 1.73 ms round trip, 1174 frames a second from 8 workers --
+against 4.18 ms and 284 for the three kernels at their best (both tiles).
+So **the walk is Metal's default** (`internal::default_walk()`), and
+`--gpu --whole-frame` keeps the three kernels, which `ctest -R dext_gpu` and
+`bench_dext_gpu` still run, by name. CUDA kept the three until the walk was
+timed on a card ("On CUDA", below: now its default too).
+
+With the walk, decompressing on the CPU is the limit: 69 per cent of the
+threads' time, 17 ms a frame a thread with 16 at once (7.7 alone). The first
+decoder on the GPU took 2.63 ms a frame by the GPU's clock: faster than a
+thread, but the GPU is one device and the walk's 0.82 ms shares it, so not
+yet a gain over 16 threads. Its parse read each LZ4 token from device memory,
+a chain of dependent reads each waiting on a fetch. Now the SIMD group copies
+the compressed block into threadgroup memory first, all lanes at once, and
+parses from there; a block that compresses less than twice (over the 4 KB
+stage; the 16M sweep's are 12 times) is declined and the frame left to the
+CPU. `bench_bslz4_gpu master.nxs 200 16` decodes the same frames by 16
+threads through the GPU and then on 16 CPU threads, wall against wall: the
+number that decides whether `mxi find` should decode on the GPU.
+
+It decided no, on Metal (Graeme, 22 December, the 16M sweep's first 200
+frames, 16 workers): the GPU 333 frames a second, the CPU 1279. Staging made
+one frame slower, not faster -- 3.37 ms against 2.63 -- so the dependent
+reads were not the cost; the parse's serial chain and the transpose's byte
+writes are the likelier, and not worth chasing. 16 CPU threads decode
+faster than the walk thresholds (1174 frames a second from 8 workers), so on
+the M4 Max the GPU is better spent on the threshold alone, and the frame
+stays the CPU's to decompress. The decoder stays as a bench
+(`bench_bslz4_gpu`), not called by `mxi find`: on CUDA the question is
+different -- the 4060's 36 MB upload over eight PCIe lanes, 3.2 ms a frame,
+against a 2.8 MB chunk -- and is still to be measured there.
+
+**What to run on the M4 Max**, each against the last:
+
+```sh
+cmake -S . -B build -DMXI_METAL=ON -DMETAL_CPP_DIR=... && cmake --build build -j
+ctest --test-dir build -R dext_gpu            # the walk against the CPU
+build/bench_dext_gpu 4362 4148 20 8           # beside the three kernels
+build/bench_bslz4_gpu master.nxs 200 16       # the decoder against 16 threads
+mxi find --gpu --whole-frame --timing imported.rflx    # the three kernels
+mxi find --gpu --timing imported.rflx                  # the walk: h5diff them
+mxi find --timing imported.rflx                        # the CPU, a row at a time
+```
+
+The rule (item 43): judged against every CPU thread on its machine -- 16.3 s
+on the Ryzen -- and recorded if it loses. If the walk's kernel time falls under the upload's
+3.2 ms, the upload is the limit, at some 310 frames a second, and decoding
+on the card is next. Wiring that into `mxi find` means the pixel mask and the
+trusted range on the device too.
+
+### On CUDA (22 December)
+
+Measured by Graeme on the Ryzen 9950X and its RTX 4060, the 16M sweep:
+
+| | per frame (`bench_dext_gpu`) | 8 workers | `mxi find --gpu`, 3600 frames |
+| --- | --- | --- | --- |
+| the three kernels, at best | 12.25 ms (8.9 of kernels) | 109 frames/s | 39.9 s |
+| the walk | 4.60 ms (1.16 of kernel) | 308 frames/s | 18.6 s |
+
+The same 164173 spots from 6743635 signal pixels. So **the walk is CUDA's
+default too**, both pixel types. `--whole-frame` chooses between them on the
+GPU as it does on the CPU: `mxi find --gpu --whole-frame` runs the three
+kernels, the reference (no environment variable: `MXI_GPU_WALK`, which
+switched it while it was tried, is gone). `ctest -R dext_gpu` and
+`bench_dext_gpu` still run both by name.
+
+It does not beat the CPU on this machine: 18.6 s against 16.3 for 32 threads
+a row at a time. The upload, 2.73 ms a frame at about 13 GB/s on eight PCIe
+lanes, caps the card at some 368 frames a second, but the run made 197: the
+32 threads spent 297 thread-s decompressing, 82 ms a frame each against
+5.6 ms for one thread alone (`bench_bslz4_gpu`'s 16 CPU workers, 31 ms
+each). Decompressing whole frames to memory is bound by the memory's
+bandwidth here, which the row-at-a-time CPU path, whose rows stay in cache,
+does not touch. On the card, `bench_bslz4_gpu` with 16 workers decoded 481
+frames a second against the CPU's 516; decoding on the card, and running it
+beside the CPU's workers, were considered and left alone -- too much
+machinery for the gain. `--gpu` stays opt-in; the CPU is the default.

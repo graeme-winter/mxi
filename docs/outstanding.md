@@ -475,7 +475,17 @@ history on 20 October: four closed, nine rewritten to what is now true.
   threads for live feedback; the same block reader for integration's frames,
   decoding only the blocks a shoebox row needs (item 11; quickening's
   48d9667); compressed blocks sent to the device rather than frames (item
-  35).
+  35). The device's side of it is written and verified by emulation, not yet
+  run on a card: `docs/gpu.md`, "The threshold a row at a time on the
+  device" -- the walk kernel (now `--gpu`'s default, `--gpu --whole-frame` for the three kernels) and the decoder
+  (`bench_bslz4_gpu`), on CUDA and Metal, and two things found in the CUDA
+  path as it is (a fused multiply-add in the Poisson test; workers spinning
+  in `cudaStreamSynchronize`). The walk is now the default on both: on
+  Metal (M4 Max) 5.85 s against 14.3 on the 16M sweep, on CUDA (RTX 4060)
+  18.6 s against 39.9 -- still behind the Ryzen's 32 CPU threads at 16.3,
+  its frames' decompression bound by memory bandwidth. Decoding on the GPU
+  lost on Metal (333 frames a second against 1279) and nearly tied on CUDA
+  (481 against 516); not used.
 * **43.** **try -- A device for each stage**, `docs/gpu.md`. Profile fitting,
   `mxi integrate --gpu`, single precision, is done for Metal: on an M4 Max, the
   16M sweep's integration 14.6 s against the CPU's 20.0, overlapped with reading

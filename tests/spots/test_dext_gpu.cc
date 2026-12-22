@@ -183,6 +183,9 @@ std::int32_t main() {
   // even though neither variant changes what it writes.
   const mxi::gpu::Window windows[] = {mxi::gpu::Window::Direct,
                                       mxi::gpu::Window::Tile};
+  // The three kernels, which the walk would take the place of where it is
+  // the backend's default.
+  mxi::gpu::walk(false);
   for (const mxi::gpu::Window window0 : windows) {
     for (const mxi::gpu::Window window2 : windows) {
       mxi::gpu::stage0_window(window0);
@@ -203,6 +206,15 @@ std::int32_t main() {
     mxi::gpu::fused(false);
     checks += frames.size();
   }
+
+  // And the threshold a row at a time (dext_walk.hh), on CUDA and Metal alike:
+  // the ragged frame and the module cross its strips (108 columns by 128 rows)
+  // both ways.
+  mxi::gpu::walk(true);
+  std::printf("\na row at a time, one kernel:\n");
+  failures += run_all(frames);
+  mxi::gpu::walk(false);
+  checks += frames.size();
 
   if (failures != 0) {
     std::printf("\n%d of %zu comparisons disagree\n", failures, checks);

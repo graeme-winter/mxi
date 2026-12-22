@@ -27,6 +27,7 @@ void set_stage_times(const StageTimes &times);
 // every one of its numbers to the first configuration it happened to run.
 void announce_windows(Window stage0, Window stage2);
 void announce_fused();
+void announce_walk();
 
 // Which window each stage uses when nothing has asked for one, which is a
 // question about the device and so is answered by the backend. Every other part
@@ -38,6 +39,10 @@ void announce_fused();
 // stage2_window(), so a backend may look at the device it found.
 Window default_stage0_window();
 Window default_stage2_window();
+// Whether the backend thresholds a row at a time (dext_walk.hh) unless asked
+// otherwise: Metal yes, measured on an M4 Max; CUDA not until it has been
+// timed on a card.
+bool default_walk();
 
 } // namespace internal
 } // namespace mxi::gpu

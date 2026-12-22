@@ -1,0 +1,83 @@
+// Metal Shading Language as C++ on the CPU, for checking mxi's kernels
+// without a Mac (run_metal.cc beside it). A threadgroup is real threads, its
+// barriers std::barrier, a SIMD group's prefix sums done across its threads.
+// threadgroup memory is a function-static, so one threadgroup runs at a time
+// -- and a threadgroup *pointer* would become a static too, shared by every
+// SIMD group, so the kernels index their threadgroup arrays directly. Float is
+// the host's, IEEE and unfused, as -fno-fast-math has it on the GPU. Every
+// standard header is included before the qualifiers become macros, which
+// would break them; run_metal.cc undefines the macros after the kernels.
+#pragma once
+#include <algorithm>
+#include <atomic>
+#include <barrier>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <random>
+#include <span>
+#include <string>
+#include <thread>
+#include <vector>
+#define kernel
+#define device
+#define threadgroup static
+#define constant const
+#define thread
+typedef unsigned char uchar;
+typedef unsigned short ushort;
+typedef unsigned int uint;
+struct uint2 { uint x, y; };
+namespace metal_exec {
+struct Lane {
+  std::barrier<> *group = nullptr;  // the threadgroup's
+  std::barrier<> *simd = nullptr;   // this SIMD group's
+  uint *exchange = nullptr;         // this SIMD group's 32 slots
+  uint lane = 0;
+  uint width = 32;
+};
+inline thread_local Lane here;
+} // namespace metal_exec
+namespace metal {
+namespace precise {
+inline float sqrt(float x) { return std::sqrt(x); }
+}
+enum class mem_flags { mem_none, mem_device, mem_threadgroup };
+inline void threadgroup_barrier(mem_flags) { metal_exec::here.group->arrive_and_wait(); }
+inline void simdgroup_barrier(mem_flags) { metal_exec::here.simd->arrive_and_wait(); }
+struct atomic_uint { std::atomic<uint> v; };
+enum memory_order { memory_order_relaxed };
+inline uint atomic_fetch_add_explicit(atomic_uint *a, uint x, memory_order) {
+  return a->v.fetch_add(x);
+}
+// Each lane posts its value, all wait, each reads what it needs, all wait
+// again before the slots are reused.
+inline uint simd_exchange(uint x, uint (*f)(const uint *, uint, uint)) {
+  auto &h = metal_exec::here;
+  h.exchange[h.lane] = x;
+  h.simd->arrive_and_wait();
+  const uint r = f(h.exchange, h.lane, h.width);
+  h.simd->arrive_and_wait();
+  return r;
+}
+inline uint simd_prefix_exclusive_sum(uint x) {
+  return simd_exchange(x, [](const uint *v, uint lane, uint) {
+    uint s = 0;
+    for (uint k = 0; k < lane; ++k) s += v[k];
+    return s;
+  });
+}
+inline uint simd_sum(uint x) {
+  return simd_exchange(x, [](const uint *v, uint, uint w) {
+    uint s = 0;
+    for (uint k = 0; k < w; ++k) s += v[k];
+    return s;
+  });
+}
+inline uint simd_broadcast_first(uint x) {
+  return simd_exchange(x, [](const uint *v, uint, uint) { return v[0]; });
+}
+using std::max;
+using std::min;
+} // namespace metal
