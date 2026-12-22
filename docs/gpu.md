@@ -1120,8 +1120,8 @@ clock, a frame 1.73 ms round trip, 1174 frames a second from 8 workers --
 against 4.18 ms and 284 for the three kernels at their best (both tiles).
 So **the walk is Metal's default** (`internal::default_walk()`), and
 `MXI_GPU_WALK=0` keeps the three kernels, which `ctest -R dext_gpu` and
-`bench_dext_gpu` still run, by name. CUDA keeps the three until the walk is
-timed on a card.
+`bench_dext_gpu` still run, by name. CUDA kept the three until the walk was
+timed on a card ("On CUDA", below: now its default too).
 
 With the walk, decompressing on the CPU is the limit: 69 per cent of the
 threads' time, 17 ms a frame a thread with 16 at once (7.7 alone). The first
@@ -1165,3 +1165,28 @@ on the Ryzen -- and recorded if it loses. If the walk's kernel time falls under 
 3.2 ms, the upload is the limit, at some 310 frames a second, and decoding
 on the card is next. Wiring that into `mxi find` means the pixel mask and the
 trusted range on the device too.
+
+### On CUDA (22 December)
+
+Measured by Graeme on the Ryzen 9950X and its RTX 4060, the 16M sweep:
+
+| | per frame (`bench_dext_gpu`) | 8 workers | `mxi find --gpu`, 3600 frames |
+| --- | --- | --- | --- |
+| the three kernels, at best | 12.25 ms (8.9 of kernels) | 109 frames/s | 39.9 s |
+| the walk | 4.60 ms (1.16 of kernel) | 308 frames/s | 18.6 s |
+
+The same 164173 spots from 6743635 signal pixels. So **the walk is CUDA's
+default too**, both pixel types; `MXI_GPU_WALK=0` keeps the three kernels,
+which `ctest -R dext_gpu` and `bench_dext_gpu` still run by name.
+
+It does not beat the CPU on this machine: 18.6 s against 16.3 for 32 threads
+a row at a time. The upload, 2.73 ms a frame at about 13 GB/s on eight PCIe
+lanes, caps the card at some 368 frames a second, but the run made 197: the
+32 threads spent 297 thread-s decompressing, 82 ms a frame each against
+5.6 ms for one thread alone (`bench_bslz4_gpu`'s 16 CPU workers, 31 ms
+each). Decompressing whole frames to memory is bound by the memory's
+bandwidth here, which the row-at-a-time CPU path, whose rows stay in cache,
+does not touch. On the card, `bench_bslz4_gpu` with 16 workers decoded 481
+frames a second against the CPU's 516; decoding on the card, and running it
+beside the CPU's workers, were considered and left alone -- too much
+machinery for the gain. `--gpu` stays opt-in; the CPU is the default.

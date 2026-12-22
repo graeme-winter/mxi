@@ -564,7 +564,10 @@ namespace internal {
 // stage2's tile wins by 25% here and is not in doubt.
 Window default_stage0_window() { return Window::Direct; }
 Window default_stage2_window() { return Window::Tile; }
-bool default_walk() { return false; }
+// The 16M sweep, 3600 frames, on the Ryzen's RTX 4060: 18.6 s against the
+// three kernels' 39.9, the same 164173 spots; the kernel 1.16 ms a frame
+// against their 8.9 (docs/gpu.md, "On CUDA").
+bool default_walk() { return true; }
 
 } // namespace internal
 
