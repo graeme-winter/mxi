@@ -80,6 +80,7 @@ void resolve_one(const char *name_suffix, std::atomic<Window> &into) {
 void resolve_windows() {
   chosen0.store(internal::default_stage0_window(), std::memory_order_relaxed);
   chosen2.store(internal::default_stage2_window(), std::memory_order_relaxed);
+  chosen_walk.store(internal::default_walk(), std::memory_order_relaxed);
   resolve_one("STAGE0", chosen0);
   resolve_one("STAGE2", chosen2);
   if (const char *asked = std::getenv("MXI_GPU_WALK")) {

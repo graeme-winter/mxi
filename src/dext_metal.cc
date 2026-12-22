@@ -347,6 +347,9 @@ namespace internal {
 // same window, and ctest -R dext_gpu runs all four against the CPU.
 Window default_stage0_window() { return Window::Tile; }
 Window default_stage2_window() { return Window::Tile; }
+// The 16M sweep, 3600 frames, on an M4 Max: 5.85 s against the three
+// kernels' 14.3, the same table (docs/gpu.md, "On Metal").
+bool default_walk() { return true; }
 
 } // namespace internal
 

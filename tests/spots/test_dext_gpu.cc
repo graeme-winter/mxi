@@ -183,6 +183,9 @@ std::int32_t main() {
   // even though neither variant changes what it writes.
   const mxi::gpu::Window windows[] = {mxi::gpu::Window::Direct,
                                       mxi::gpu::Window::Tile};
+  // The three kernels, which the walk would take the place of where it is
+  // the backend's default.
+  mxi::gpu::walk(false);
   for (const mxi::gpu::Window window0 : windows) {
     for (const mxi::gpu::Window window2 : windows) {
       mxi::gpu::stage0_window(window0);

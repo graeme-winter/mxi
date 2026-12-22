@@ -94,14 +94,15 @@ std::vector<uint8_t> decode(const std::vector<uint8_t> &c, uint element, size_t 
   }
   std::vector<uint8_t> frame(pixels * element, 0xa5);
   std::memcpy(frame.data() + pixels * element - left * element, c.data() + at, left * element);
-  metal::atomic_uint failed{};
+  metal::atomic_uint failed[2] = {}; // corrupt, declined
   const uint blocks = uint(offsets.size()), chunk_size = uint(c.size());
   for (uint g = 0; g < (blocks + 1) / 2; ++g)
     run_group(64, [&](uint t) {
       msl::bslz4_decode(c.data(), chunk_size, offsets.data(), blocks, block, last, element,
-                        frame.data(), &failed, g, t / 32, t % 32, 32);
+                        frame.data(), failed, g, t / 32, t % 32, 32);
     });
-  if (failed.v.load()) { std::printf("decode failed on %u blocks\n", failed.v.load()); std::exit(1); }
+  if (failed[0].v.load()) { std::printf("decode failed on %u blocks\n", failed[0].v.load()); std::exit(1); }
+  if (failed[1].v.load()) { std::printf("decode declined %u blocks\n", failed[1].v.load()); std::exit(1); }
   return frame;
 }
 

@@ -709,8 +709,12 @@ kernel void dext_walk_u16(device const T *image_in [[buffer(0)]],
 
 // ---------------------------------------------------------------------------
 // A bitshuffle+LZ4 chunk decoded on the GPU: bslz4_device.hh's decoder, which
-// has the reasons, transcribed. One SIMD group a bitshuffle block, its LZ4 into
-// threadgroup memory and the bit transpose undone from there into the frame.
+// has the reasons, transcribed. One SIMD group a bitshuffle block: its
+// compressed bytes copied into threadgroup memory by every lane at once, its
+// LZ4 parsed from there -- a chain of dependent reads, too slow from device
+// memory -- into threadgroup memory again, and the bit transpose undone from
+// there into the frame. A block compressed less than twice will not fit the
+// stage and is declined (failed[1]): the frame is then the CPU's.
 // The group parses each sequence together, every lane reading the same bytes,
 // and copies apart; a back-reference that overlaps what it writes is copied in
 // pieces no longer than its offset, so no lane reads what another writes.
@@ -719,6 +723,7 @@ kernel void dext_walk_u16(device const T *image_in [[buffer(0)]],
 
 constant uint kDecodeGroups = 2;      // SIMD groups a threadgroup
 constant uint kDecodeBytes = 8192;    // the largest block: bitshuffle's default
+constant uint kDecodeStage = 4096;    // the most compressed bytes staged
 
 kernel void bslz4_decode(device const uchar *chunk [[buffer(0)]],
                          constant uint &chunk_size [[buffer(1)]],
@@ -728,12 +733,14 @@ kernel void bslz4_decode(device const uchar *chunk [[buffer(0)]],
                          constant uint &last_elements [[buffer(5)]],
                          constant uint &element [[buffer(6)]],
                          device uchar *frame [[buffer(7)]],
-                         device atomic_uint *failed [[buffer(8)]],
+                         device atomic_uint *failed [[buffer(8)]], // corrupt,
+                                                                   // declined
                          uint group [[threadgroup_position_in_grid]],
                          uint simd [[simdgroup_index_in_threadgroup]],
                          uint lane [[thread_index_in_simdgroup]],
                          uint lanes [[threads_per_simdgroup]]) {
   threadgroup uchar scratch[kDecodeGroups][kDecodeBytes];
+  threadgroup uchar stage[kDecodeGroups][kDecodeStage];
 
   // The same for the whole SIMD group, which leaves together; nothing below
   // waits on the other group.
@@ -745,19 +752,26 @@ kernel void bslz4_decode(device const uchar *chunk [[buffer(0)]],
   bool good = bytes <= kDecodeBytes && offsets[b] + 4 <= chunk_size;
 
   uint n = 0;
-  device const uchar *src = chunk;
   if (good) {
     device const uchar *p = chunk + offsets[b];
     n = (uint(p[0]) << 24) | (uint(p[1]) << 16) | (uint(p[2]) << 8) | uint(p[3]);
     good = n <= chunk_size - offsets[b] - 4;
-    src = p + 4;
+    if (good && n > kDecodeStage) {
+      if (lane == 0)
+        atomic_fetch_add_explicit(&failed[1], 1u, memory_order_relaxed);
+      return;
+    }
+    if (good)
+      for (uint k = lane; k < n; k += lanes)
+        stage[simd][k] = p[4 + k];
   }
+  simdgroup_barrier(mem_flags::mem_threadgroup);
 
   // LZ4: literals, then a back-reference, until the input ends.
   uint ip = 0;
   uint op = 0;
   while (good && ip < n) {
-    const uint token = src[ip++];
+    const uint token = stage[simd][ip++];
     uint literals = token >> 4;
     if (literals == 15) {
       uint more = 255;
@@ -766,7 +780,7 @@ kernel void bslz4_decode(device const uchar *chunk [[buffer(0)]],
           good = false;
           break;
         }
-        more = src[ip++];
+        more = stage[simd][ip++];
         literals += more;
       }
     }
@@ -775,7 +789,7 @@ kernel void bslz4_decode(device const uchar *chunk [[buffer(0)]],
       break;
     }
     for (uint k = lane; k < literals; k += lanes)
-      scratch[simd][op + k] = src[ip + k];
+      scratch[simd][op + k] = stage[simd][ip + k];
     ip += literals;
     op += literals;
     if (ip == n)
@@ -784,7 +798,7 @@ kernel void bslz4_decode(device const uchar *chunk [[buffer(0)]],
       good = false;
       break;
     }
-    const uint offset = uint(src[ip]) | (uint(src[ip + 1]) << 8);
+    const uint offset = uint(stage[simd][ip]) | (uint(stage[simd][ip + 1]) << 8);
     ip += 2;
     if (offset == 0 || offset > op) {
       good = false;
@@ -798,7 +812,7 @@ kernel void bslz4_decode(device const uchar *chunk [[buffer(0)]],
           good = false;
           break;
         }
-        more = src[ip++];
+        more = stage[simd][ip++];
         length += more;
       }
     }
@@ -821,7 +835,7 @@ kernel void bslz4_decode(device const uchar *chunk [[buffer(0)]],
   simdgroup_barrier(mem_flags::mem_threadgroup);
   if (!good || op != bytes) {
     if (lane == 0)
-      atomic_fetch_add_explicit(failed, 1u, memory_order_relaxed);
+      atomic_fetch_add_explicit(&failed[0], 1u, memory_order_relaxed);
     return;
   }
 

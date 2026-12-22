@@ -564,6 +564,7 @@ namespace internal {
 // stage2's tile wins by 25% here and is not in doubt.
 Window default_stage0_window() { return Window::Direct; }
 Window default_stage2_window() { return Window::Tile; }
+bool default_walk() { return false; }
 
 } // namespace internal
 

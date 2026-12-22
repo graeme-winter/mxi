@@ -63,11 +63,13 @@ template <typename T> void compare(std::size_t h, std::size_t w,
   const std::vector<std::uint8_t> c = chunk(f.data(), n, sizeof(T), block);
   std::vector<std::uint8_t> a(n * sizeof(T)), b(n * sizeof(T), 0xa5);
   mxi::decompress::image(c, "bslz4", 8 * sizeof(T), h, w, a);
-  mxi::bslz4_device::decode_emulated(c.data(), c.size(), sizeof(T), n,
-                                      b.data());
+  const std::size_t declined = mxi::bslz4_device::decode_emulated(
+      c.data(), c.size(), sizeof(T), n, b.data());
   const std::string what = std::to_string(h) + " x " + std::to_string(w) +
                            ", " + std::to_string(8 * sizeof(T)) +
                            "-bit, block " + std::to_string(block);
+  check::equal(static_cast<std::int64_t>(declined), 0,
+               what + ": no block declined");
   if (a != b)
     check::fail(what + ": the device's bytes differ from image()'s");
   check::is_true(std::memcmp(a.data(), f.data(), a.size()) == 0,
@@ -145,4 +147,25 @@ TEST(spots_bslz4_device_refusals) {
                                                       out.data());
                   }).empty(),
                  "16 KB blocks refused");
+}
+
+// A block that compresses less than twice will not fit the stage: declined,
+// not corrupt, so the frame goes to the CPU; the blocks around it decode.
+TEST(spots_bslz4_device_declined) {
+  const std::size_t n = 4096 * 3; // three full 16-bit blocks of 4096
+  std::vector<std::uint16_t> f(n, 0);
+  std::mt19937 rng(11);
+  for (std::size_t k = 4096; k < 8192; ++k)
+    f[k] = static_cast<std::uint16_t>(rng()); // noise: incompressible
+  const std::vector<std::uint8_t> c = chunk(f.data(), n, 2, 0);
+  std::vector<std::uint8_t> out(n * 2, 0xee);
+  const std::size_t declined =
+      mxi::bslz4_device::decode_emulated(c.data(), c.size(), 2, n, out.data());
+  check::equal(static_cast<std::int64_t>(declined), 1, "the noisy block declined");
+  check::is_true(std::memcmp(out.data(), f.data(), 4096 * 2) == 0 &&
+                     std::memcmp(out.data() + 8192 * 2, f.data() + 8192,
+                                 4096 * 2) == 0,
+                 "and the blocks either side decoded");
+  check::is_true(out[4096 * 2] == 0xee && out[8192 * 2 - 1] == 0xee,
+                 "and the declined block's bytes left alone");
 }

@@ -39,6 +39,10 @@ void announce_walk();
 // stage2_window(), so a backend may look at the device it found.
 Window default_stage0_window();
 Window default_stage2_window();
+// Whether the backend thresholds a row at a time (dext_walk.hh) unless asked
+// otherwise: Metal yes, measured on an M4 Max; CUDA not until it has been
+// timed on a card.
+bool default_walk();
 
 } // namespace internal
 } // namespace mxi::gpu

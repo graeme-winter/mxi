@@ -25,6 +25,10 @@ namespace mxi::gpu::bslz4 {
 struct Times {
   double upload = 0.0; // the chunk and its block index, to the device
   double decode = 0.0; // the kernel
+  // Blocks the device declined, compressed less than twice (kStageBytes):
+  // when any were, the device's frame is incomplete and the frame is the
+  // CPU's to decode.
+  std::uint32_t declined = 0;
 };
 
 //: Device buffers, a stream and events, grown to the largest frame seen.
@@ -37,7 +41,8 @@ public:
 
   //: The frame decoded on the device from `chunk` (`size` bytes, pinned) of
   //: `pixels` elements of `element` bytes. Throws std::runtime_error if the
-  //: chunk does not index (bslz4_device::index) or a block does not decode.
+  //: chunk does not index (bslz4_device::index) or a block does not decode;
+  //: Times::declined counts the blocks it left for the CPU.
   Times decode(const std::uint8_t *chunk, std::size_t size,
                std::uint32_t element, std::size_t pixels);
 

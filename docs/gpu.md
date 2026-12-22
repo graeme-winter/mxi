@@ -1105,15 +1105,46 @@ No Metal compiler here, so three checks instead of one:
 * `ctest -R dext_gpu` on the Mac runs the walk against the CPU with the
   rest; it is the first check by Apple's compiler.
 
+**Measured on the M4 Max** (Graeme, 22 December), the 16M sweep of 3600
+frames, 16 threads, 164173 spots every way:
+
+| | wall | the threads' time |
+| --- | --- | --- |
+| CPU, a row at a time | 24.8 s | 343 thread-s decompressing and thresholding |
+| `--gpu`, the three kernels | 14.3 s | 126 waiting on the GPU, 61 decompressing |
+| `--gpu`, the walk | 5.85 s | 8.7 waiting on the GPU, 61.5 decompressing |
+
+`h5diff` of the walk's table and the three kernels': the time stamps only.
+`bench_dext_gpu` on the 16M frame: the walk's kernel 0.82 ms by the GPU's
+clock, a frame 1.73 ms round trip, 1174 frames a second from 8 workers --
+against 4.18 ms and 284 for the three kernels at their best (both tiles).
+So **the walk is Metal's default** (`internal::default_walk()`), and
+`MXI_GPU_WALK=0` keeps the three kernels, which `ctest -R dext_gpu` and
+`bench_dext_gpu` still run, by name. CUDA keeps the three until the walk is
+timed on a card.
+
+With the walk, decompressing on the CPU is the limit: 69 per cent of the
+threads' time, 17 ms a frame a thread with 16 at once (7.7 alone). The first
+decoder on the GPU took 2.63 ms a frame by the GPU's clock: faster than a
+thread, but the GPU is one device and the walk's 0.82 ms shares it, so not
+yet a gain over 16 threads. Its parse read each LZ4 token from device memory,
+a chain of dependent reads each waiting on a fetch. Now the SIMD group copies
+the compressed block into threadgroup memory first, all lanes at once, and
+parses from there; a block that compresses less than twice (over the 4 KB
+stage; the 16M sweep's are 12 times) is declined and the frame left to the
+CPU. `bench_bslz4_gpu master.nxs 200 16` decodes the same frames by 16
+threads through the GPU and then on 16 CPU threads, wall against wall: the
+number that decides whether `mxi find` should decode on the GPU.
+
 **What to run on the M4 Max**, each against the last:
 
 ```sh
 cmake -S . -B build -DMXI_METAL=ON -DMETAL_CPP_DIR=... && cmake --build build -j
 ctest --test-dir build -R dext_gpu            # the walk against the CPU
 build/bench_dext_gpu 4362 4148 20 8           # beside the three kernels
-build/bench_bslz4_gpu master.nxs 200          # the decoder against a thread
-mxi find --gpu --timing imported.rflx
-MXI_GPU_WALK=1 mxi find --gpu --timing imported.rflx   # and h5diff the tables
+build/bench_bslz4_gpu master.nxs 200 16       # the decoder against 16 threads
+MXI_GPU_WALK=0 mxi find --gpu --timing imported.rflx  # the three kernels
+mxi find --gpu --timing imported.rflx                  # the walk: h5diff them
 mxi find --timing imported.rflx                        # the CPU, a row at a time
 ```
 

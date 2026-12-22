@@ -33,10 +33,10 @@ namespace mxi::gpu::bslz4 {
 namespace {
 
 namespace dev = mxi::bslz4_device;
-// dext_metal.metal's kDecodeGroups and kDecodeBytes.
+// dext_metal.metal's kDecodeGroups, kDecodeBytes and kDecodeStage.
 constexpr NS::UInteger kGroups = 2;
-static_assert(dev::kMaxBlockBytes == 8192,
-              "dext_metal.metal's kDecodeBytes must match kMaxBlockBytes");
+static_assert(dev::kMaxBlockBytes == 8192 && dev::kStageBytes == 4096,
+              "dext_metal.metal's kDecodeBytes and kDecodeStage must match");
 
 // As dext_metal.cc's: metal-cpp's objects are autoreleased.
 class Pool {
@@ -166,7 +166,7 @@ Decoder::Decoder() : state_(new State) {
   state_->queue = device->newCommandQueue();
   if (state_->queue == nullptr)
     throw std::runtime_error("Metal: could not create a command queue");
-  state_->failed = shared(sizeof(std::uint32_t));
+  state_->failed = shared(2 * sizeof(std::uint32_t)); // corrupt, declined
 }
 
 Decoder::~Decoder() {
@@ -218,7 +218,8 @@ Times Decoder::decode(const std::uint8_t *chunk, std::size_t size,
     std::memcpy(static_cast<std::uint8_t *>(s.frame->contents()) + bytes -
                     ix.tail_bytes,
                 chunk + ix.tail_offset, ix.tail_bytes);
-  *static_cast<std::uint32_t *>(s.failed->contents()) = 0;
+  static_cast<std::uint32_t *>(s.failed->contents())[0] = 0;
+  static_cast<std::uint32_t *>(s.failed->contents())[1] = 0;
   t.upload = since(copied);
   if (blocks == 0)
     return t;
@@ -249,7 +250,8 @@ Times Decoder::decode(const std::uint8_t *chunk, std::size_t size,
   if (commands->status() != MTL::CommandBufferStatusCompleted)
     throw std::runtime_error("Metal: the decoder did not complete");
   const std::uint32_t failed =
-      *static_cast<const std::uint32_t *>(s.failed->contents());
+      static_cast<const std::uint32_t *>(s.failed->contents())[0];
+  t.declined = static_cast<const std::uint32_t *>(s.failed->contents())[1];
   if (failed != 0)
     throw std::runtime_error(std::to_string(failed) +
                              " bitshuffle blocks did not decode on the device");

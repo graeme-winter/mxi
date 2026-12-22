@@ -19,7 +19,8 @@ namespace mxi::gpu::bslz4 {
 namespace {
 
 namespace dev = mxi::bslz4_device;
-constexpr std::uint32_t kWarpsPerBlock = 4;
+// Each warp has 8 KB of output and 4 KB of stage: 24 KB a block.
+constexpr std::uint32_t kWarpsPerBlock = 2;
 
 void ok(cudaError_t status, const char *what) {
   if (status != cudaSuccess)
@@ -35,6 +36,8 @@ __global__ void __launch_bounds__(kWarpsPerBlock * dev::kWarp)
                   std::uint32_t *failed) {
   __shared__ __align__(16) std::uint8_t scratch[kWarpsPerBlock]
                                                 [dev::kMaxBlockBytes];
+  __shared__ __align__(16) std::uint8_t stage[kWarpsPerBlock]
+                                              [dev::kStageBytes];
   const std::uint32_t warp = threadIdx.x / dev::kWarp;
   const std::uint32_t lane = threadIdx.x % dev::kWarp;
   const std::uint32_t b = blockIdx.x * kWarpsPerBlock + warp;
@@ -45,11 +48,12 @@ __global__ void __launch_bounds__(kWarpsPerBlock * dev::kWarp)
                                                  : block_elements;
   std::uint8_t *const at =
       frame + static_cast<std::size_t>(b) * block_elements * element;
-  const bool good =
+  const dev::Status status =
       dev::block(chunk, chunk_size, offsets[b], elements, element,
-                 scratch[warp], at, dev::DeviceWarp{lane});
-  if (!good && lane == 0)
-    atomicAdd(failed, 1u);
+                 stage[warp], scratch[warp], at, dev::DeviceWarp{lane});
+  // failed[0] the corrupt blocks, failed[1] the declined.
+  if (status != dev::Status::decoded && lane == 0)
+    atomicAdd(&failed[status == dev::Status::corrupt ? 0 : 1], 1u);
 }
 
 } // namespace
@@ -73,8 +77,8 @@ Decoder::Decoder() : state_(new State) {
      "cudaStreamCreate");
   for (cudaEvent_t &e : state_->marks)
     ok(cudaEventCreate(&e), "cudaEventCreate");
-  ok(cudaMalloc(&state_->failed, sizeof(std::uint32_t)), "cudaMalloc");
-  ok(cudaMallocHost(&state_->pinned_failed, sizeof(std::uint32_t)),
+  ok(cudaMalloc(&state_->failed, 2 * sizeof(std::uint32_t)), "cudaMalloc");
+  ok(cudaMallocHost(&state_->pinned_failed, 2 * sizeof(std::uint32_t)),
      "cudaMallocHost");
 }
 
@@ -151,7 +155,7 @@ Times Decoder::decode(const std::uint8_t *chunk, std::size_t size,
                      blocks * sizeof(std::uint32_t), cudaMemcpyHostToDevice,
                      s.stream),
      "copying the block index");
-  ok(cudaMemsetAsync(s.failed, 0, sizeof(std::uint32_t), s.stream),
+  ok(cudaMemsetAsync(s.failed, 0, 2 * sizeof(std::uint32_t), s.stream),
      "cudaMemset");
   ok(cudaEventRecord(s.marks[1], s.stream), "cudaEventRecord");
   if (blocks > 0) {
@@ -170,7 +174,7 @@ Times Decoder::decode(const std::uint8_t *chunk, std::size_t size,
                        cudaMemcpyHostToDevice, s.stream),
        "copying the tail");
   ok(cudaEventRecord(s.marks[2], s.stream), "cudaEventRecord");
-  ok(cudaMemcpyAsync(s.pinned_failed, s.failed, sizeof(std::uint32_t),
+  ok(cudaMemcpyAsync(s.pinned_failed, s.failed, 2 * sizeof(std::uint32_t),
                      cudaMemcpyDeviceToHost, s.stream),
      "reading the failures back");
   ok(cudaStreamSynchronize(s.stream), "cudaStreamSynchronize");
@@ -179,6 +183,7 @@ Times Decoder::decode(const std::uint8_t *chunk, std::size_t size,
                              " bitshuffle blocks did not decode on the device");
 
   Times t;
+  t.declined = s.pinned_failed[1];
   float ms = 0.0f;
   ok(cudaEventElapsedTime(&ms, s.marks[0], s.marks[1]), "upload time");
   t.upload = ms;

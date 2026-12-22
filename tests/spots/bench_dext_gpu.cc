@@ -378,6 +378,9 @@ int main(int argc, char **argv) {
   // Every row below names its own configuration, so find()'s running
   // commentary would only interleave duplicate lines between the numbers.
   mxi::gpu::report_windows(false);
+  // The three kernels for the configurations below; the walk, the default on
+  // Metal, is timed apart at the end.
+  mxi::gpu::walk(false);
 
   const std::size_t pixels = height * width;
   std::printf("%zu x %zu, %.1f Mpixel, %d repeats, %s backend\n", height, width,
