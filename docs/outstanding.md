@@ -480,7 +480,9 @@ history on 20 October: four closed, nine rewritten to what is now true.
   device" -- the walk kernel (`MXI_GPU_WALK=1`) and the decoder
   (`bench_bslz4_gpu`), on CUDA and Metal, and two things found in the CUDA
   path as it is (a fused multiply-add in the Poisson test; workers spinning
-  in `cudaStreamSynchronize`).
+  in `cudaStreamSynchronize`). On Metal (M4 Max) the walk is the default,
+  5.85 s against 14.3 on the 16M sweep; decoding on the GPU lost to 16 CPU
+  threads, 333 frames a second against 1279, and is not used there.
 * **43.** **try -- A device for each stage**, `docs/gpu.md`. Profile fitting,
   `mxi integrate --gpu`, single precision, is done for Metal: on an M4 Max, the
   16M sweep's integration 14.6 s against the CPU's 20.0, overlapped with reading

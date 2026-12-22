@@ -1136,6 +1136,18 @@ CPU. `bench_bslz4_gpu master.nxs 200 16` decodes the same frames by 16
 threads through the GPU and then on 16 CPU threads, wall against wall: the
 number that decides whether `mxi find` should decode on the GPU.
 
+It decided no, on Metal (Graeme, 22 December, the 16M sweep's first 200
+frames, 16 workers): the GPU 333 frames a second, the CPU 1279. Staging made
+one frame slower, not faster -- 3.37 ms against 2.63 -- so the dependent
+reads were not the cost; the parse's serial chain and the transpose's byte
+writes are the likelier, and not worth chasing. 16 CPU threads decode
+faster than the walk thresholds (1174 frames a second from 8 workers), so on
+the M4 Max the GPU is better spent on the threshold alone, and the frame
+stays the CPU's to decompress. The decoder stays as a bench
+(`bench_bslz4_gpu`), not called by `mxi find`: on CUDA the question is
+different -- the 4060's 36 MB upload over eight PCIe lanes, 3.2 ms a frame,
+against a 2.8 MB chunk -- and is still to be measured there.
+
 **What to run on the M4 Max**, each against the last:
 
 ```sh
