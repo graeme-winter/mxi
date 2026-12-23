@@ -1,7 +1,7 @@
 # Scaling
 
-STATUS: `mxi scale` scales one sweep, and several of one crystal together
-(5 October 2026). Not yet: free-set validation. `docs/outstanding.md` has the
+STATUS: `mxi scale` scales one sweep, several of one crystal together (5 October
+2026), and several crystals. Not yet: free-set validation. `docs/outstanding.md` has the
 whole list.
 
 **Several sweeps** -- or several crystals, each an experiment of its own
@@ -125,8 +125,8 @@ The intensity's variance already carries the scale's uncertainty, as dials.scale
 does, so nothing downstream should add `inverse_scale_factor_variance` to it
 again. The models, reindexed, go with it, into `scaled.rflx` (`scaled.expt` in the
 pair). It prints the model, the error
-model, merging statistics in twenty shells and dials.scale's summary. HTML
-reports are for a later mxi report, MTZ and mmCIF for a later mxi_export.
+model, merging statistics in twenty shells and dials.scale's summary. The
+report is `mxi report`'s, the MTZs `mxi export`'s (unmerged) and `mxi merge`'s.
 
 ## Against dials.scale, on the 300 image sweep
 
@@ -137,6 +137,13 @@ overall:
            Rmerge 0.034  Rmeas 0.041  Rpim 0.022  CC half 0.987
     DIALS  19737 obs  7268 uniq  mult 2.72  71.0 %  <I> 130.0  <I/sI> 31.4
            Rmerge 0.038  Rmeas 0.045  Rpim 0.024  CC half 0.999
+
+As measured in October 2026, and discussed so below. With 1.3.6 -- sigma_m and
+the foreground DIALS's, the error model split, the partials past the scan's
+ends -- the same images and the defaults give 20022 observations of 7173,
+multiplicity 2.79, 71.2 per cent, <I/sI> 17.3, Rmerge 0.035, Rmeas 0.041, Rpim
+0.022 and CC half 0.999: a = 1.047 for the variance with no signal, 1.266 for the
+rest, b = 0.0179.
 
 * **The error model.** a = 1.017, b = 0.024 here; dials.scale reported 0.531 and
   0.0246. dials.scale normalises its deviations with eqn 12's sqrt((n-1)/n)
@@ -322,8 +329,8 @@ integration wrote the variance with no signal; DIALS's integration does not.
 
 ## The error model's fit, by regression
 
-sigma'^2 = a^2 (sigma^2 + b^2 I^2) is fitted as dials.scale's default does it:
-in each of twenty intensity bins -- by the reflection's merged intensity, not
+sigma'^2 = a^2 (sigma^2 + b^2 I^2) is fitted as dials.scale's `minimisation =
+regression` does it (not its default, above): in each of twenty intensity bins -- by the reflection's merged intensity, not
 the observation's own -- the deviations' mean square should be a^2 (P + b^2 Q),
 P and Q the variance as given and the merged intensity squared, each with the
 exact variance of a deviation from a mean it is part of; linear in a^2 and
@@ -652,7 +659,10 @@ as dials.scale's `anomalous=True`. Centric reflections stay one group:
 symmetry. The merging statistics and the resolution estimate keep the Friedel
 pairs -- `ScaleData::pair`, numbered as the groups are without the flag -- since
 they split each pair into I(+) and I(-) themselves: the merging table reports the
-same reflections either way, its anomalous columns what such data wants read.
+same reflections either way, but for the few whose every observation is
+rejected (on insulin's 300 images 7175 of 7178 with the flag, 7173 without: a
+pair that disagrees goes whole, "Pairs", below), its anomalous columns what such
+data wants read.
 The report says how many groups were scaled from how many reflections. Without
 the flag, every table is byte-identical to before it.
 
@@ -660,9 +670,9 @@ the flag, every table is byte-identical to before it.
 
 * **gemmi** for space groups, pinned at a release as a submodule, behind
   `src/symmetry.hh`; only its symmetry source is compiled.
-* **Reports** of merging statistics go in a later mxi report; **MTZ and
-  mmCIF** in a later mxi_export. `mxi scale` prints its tables, as the other
-  programs do.
+* **Reports** of merging statistics are `mxi report`'s, **MTZ** `mxi export`'s and
+  `mxi merge`'s; **mmCIF** is not written yet (`docs/mmcif.md`). `mxi scale`
+  prints its tables, as the other programs do.
 
 **Pairs (24 November).** The outlier rejection compares each observation with
 the others of its reflection, removing the worst and retesting the rest. Of two,

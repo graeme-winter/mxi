@@ -50,6 +50,10 @@ mxi find MASTER.nxs [options]
                     core this job may use (0)
   -g, --gpu          the threshold on the GPU
   --gpu-force        32-bit frames narrowed to 16 bits for a 16-bit GPU path
+  --whole-frame      each frame thresholded whole, not a row at a time: the
+                     reference, slower, the same spots
+  --hot-fraction F   signal on this share of the images, a pixel is hot (0.25)
+  --mask-hot         hot pixels written to the output's untrusted regions
   --no-shoeboxes     leave out the pixel data, which is most of the file
   --min-spot-size N  contiguous pixels a spot needs (3)
   --max-spot-size N  and the most it may have (1000)
@@ -58,6 +62,7 @@ mxi find MASTER.nxs [options]
   --2d               group each frame on its own, as for stills
   --z-offset N       array index of image number 0; from the experiment list
   --chunk N          frames held between groupings (a few per thread)
+  --progress-from N  a progress bar from N images (100)
   -t timeout         seconds to wait for the file to appear (default 60)
   -p poll-ms         interval between checks while waiting (default 200)
   --timing, --verbose, --help, --version
@@ -75,11 +80,8 @@ What it prints follows `dials.find_spots`' summary, wording included, so that
 the two can be read side by side:
 
 ```
-$ mxi find -j 4 series.expt series.nxs
-Experiments: 1 experiment, images 1 to 12, 1 panel of 256 x 384, identifier 1c0ffee0
-Series series: 12 images of 256 x 384, from series.nxs, 4 threads, on the CPU
-Grouping in three dimensions, 3 to 1000 pixels a spot, peak within 2.0 of the centroid
-Thresholded 12 of 12 images in 0.0 s (516.4 images/s), 0 never written, 0 failures
+$ mxi find series.expt
+Finding spots on 12 images
 Found 8928 signal pixels on 12 frames
 Extracted 48 spots
 Removed 0 spots with size < 3 pixels
@@ -87,7 +89,12 @@ Removed 0 spots with size > 1000 pixels
 Calculated 48 spot centroids
 Calculated 48 spot intensities
 Filtered 48 of 48 spots by peak-centroid distance
-Wrote 48 reflections to strong.refl (0.1 MB, most of it shoeboxes)
+
+Histogram of spots per image:
+48 spots found on 12 images (max 6 / bin)
+...
+Hot pixels: not judged, from 12 images (100 at least)
+Wrote 48 reflections to strong.rflx (0.1 MB, most of it shoeboxes)
 ```
 
 -- the synthetic fixture from `python/src/mxeq/fixtures/nxmx.py`, twelve frames
@@ -95,7 +102,10 @@ with forty-eight reflections planted in them, so that every number is
 checkable. The centroids and the intensities are one pass here, so those
 counts are equal by construction; both lines are printed anyway. The
 peak-centroid line appears only when that filter is on, since "Filtered 48 of
-48" would otherwise read as a filter that passed everything.
+48" would otherwise read as a filter that passed everything. `--verbose` adds
+the experiments, the series and its size, the threads, the grouping's limits
+and the images a second; a list with a geometry, as `mxi import` writes, adds
+the spots by resolution.
 
 `--gpu` fails, rather than falling back, if the build has no backend or no
 device is present: it is an explicit request, and answering with the other
@@ -201,7 +211,7 @@ spanned it come back as two spots each.
 
 Because frames reach the grouping in order however they were scheduled, the
 table does not depend on `-j` or `--chunk`: one thread and eight produce
-byte-identical files. `tests/regression.sh` checks that.
+byte-identical files. `tests/spots/regression.sh` checks that.
 
 ## What is in the table
 
@@ -308,6 +318,8 @@ fixtures to generate first:
 
 | | |
 | --- | --- |
+| `spots_dext_stream`, `spots_decompress_rows` | the threshold and the decompression a row at a time, against the whole frame's |
+| `spots_dext_walk`, `spots_bslz4_device` | the device's kernels, run on the CPU, against the same |
 | `spots_dext_squares` | where the 32-bit window sums stop being exact, and the margin |
 | `spots_dext_fused` | the fused kernel's phases, on the CPU, against the threshold |
 | `spots_signal_order` | the O(n) index sort against `std::sort` |
@@ -456,14 +468,18 @@ is not one to compare against DIALS without knowing that.
 
 ### Two ways to sum a window
 
+These are the three kernels', which `--gpu --whole-frame` runs; the walk,
+`--gpu`'s default since 22 December (`docs/gpu.md`, "The threshold a row at a
+time on the device"), keeps running sums and has no such choice.
+
 `stage0` needs the count, sum and sum of squares over a 7 x 7 window; `stage2`
 needs the masked local mean over an 11 x 11 one. Each can sum its window's
 pixels directly or build summed-area tables in threadgroup memory, and each
 choice is independent:
 
 ```sh
-MXI_GPU_STAGE0=tile   mxi find --gpu series.nxs
-MXI_GPU_STAGE2=direct mxi find --gpu series.nxs
+MXI_GPU_STAGE0=tile   mxi find --gpu --whole-frame series.nxs
+MXI_GPU_STAGE2=direct mxi find --gpu --whole-frame series.nxs
 ```
 
 `tile` touches each pixel about twice but fills its tables with a few dozen of
@@ -663,21 +679,24 @@ part the two copies of the tests.
 So a row at a time became the default (item 105, closed), and
 `--whole-frame` keeps the reference: `dext()`, the given code, which the
 tests and `tests/spots/regression.sh` compare it with byte for byte. The GPU
-and `--gpu-force`'s narrowing take whole frames, as before. On the GPU the
+and `--gpu-force`'s narrowing are given whole frames, as before. On the GPU the
 threshold is a row at a time too -- one kernel walking down each strip of
 columns, the default since 22 December -- and `--gpu --whole-frame` runs the
 three kernels, the reference there (`docs/gpu.md`, "On CUDA"). `--timing`
 reports decompressing and thresholding as one line when they are
 interleaved.
 
-The GPU path decompresses every frame on the CPU and uploads it whole: 240 ms
-of CPU a frame on the Ryzen, twice what a row at a time spends on everything.
-Sending the compressed blocks to the device instead is the open question for
-the GPU (item 35).
+The GPU path decompresses every frame on the CPU and, on CUDA, uploads it
+whole: 240 ms of CPU a frame on the Ryzen with the three kernels, twice what a
+row at a time spends on everything. With the walk that sweep takes 18.6 s there
+(and 5.85 s on an M4 Max with Metal, against 24.8 on its CPU). Decoding the
+compressed blocks on the device was written, measured and left alone: slower
+than the CPU's threads on Metal, no faster on CUDA (`docs/gpu.md`).
 
 ## The fused kernel
 
-`MXI_GPU_FUSED=1` runs the three stages as one CUDA kernel
+Overtaken by the walk, which is faster and runs unless `--whole-frame` is
+given. With it, `MXI_GPU_FUSED=1` runs the three stages as one CUDA kernel
 (`src/dext_fused.hh`), for 16-bit frames; 32-bit frames and Metal run the
 three kernels whatever it says. On an RTX 4060 the three kernels were the limit,
 8.9 ms a frame, and each read the whole frame, the first two writing a
@@ -714,6 +733,9 @@ compute capability 8.9, no warnings; it has not run, there being no GPU here.
   images a second. Its 32-bit instantiation, and its `stage0_tile` and
   `stage2_direct` kernels, have not been run; `MXI_GPU_STAGE0=tile
   MXI_GPU_STAGE2=direct` selects those two.
+* **The walk**, `--gpu`'s threshold since 22 December, on both: the 16M sweep's
+  164173 spots, the same as the CPU's and the three kernels'
+  (`docs/gpu.md`, "On CUDA").
 * **Real diffraction:** on a 300 image insulin sweep every filtering count
   matches `dials.find_spots` exactly -- 18755 extracted, 5683 and 5 removed for
   size, 13067 centroids, 12915 kept -- and the pipeline indexes, refines and

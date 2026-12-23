@@ -204,8 +204,9 @@ left is the indexing residual, not an error here.
    distinguish it from the inside-out order -- not even the three-circle one,
    because its inner axis is at zero. Needs **two axes below the scan axis at
    simultaneously non-zero angles**.
-2. **`first_image != 1`.** The z anchor wrinkle is still untested; insulin
-   starts at image 1, where the two conventions agree by construction.
+2. **`first_image != 1`**: settled since, 5 October. z is anchored at the scan's
+   first image, as dxtbx's, not at image one; found on the insulin sweep's
+   second half indexed with its first (`docs/multi-sweep.md`, step 3).
 3. **Multi-panel detectors.** Both datasets have one panel per detector, and
    the `hierarchy` block is ignored entirely. l-cysteine does at least exercise
    two *different* detectors, one at a 2theta offset, and a second sensor

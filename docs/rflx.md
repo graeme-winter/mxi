@@ -58,13 +58,13 @@ checklist (its section 8) as reader and writer. The points mxi depends on:
 ### What mxi writes
 
 * Root attributes: `format = "dxtbx_h5"`, `format_version = 1`, `creator` the
-  program that wrote it -- `mxi_find`, `mxi_correlation` -- by which `mxi
+  program that wrote it -- `"mxi_find"`, `"mxi_correlation"` -- by which `mxi
   process` knows where to go on from a file (docs/process.md), `timestamp`.
 * `/experiments`, always: every step's file carries the models as that step left
   them.
 * `/reflections/0`, one table, its rows' experiments by `id`, as mxi's tables are
   now -- several sweeps in one table. Written by every program that has
-  reflections: all but mxi_import.
+  reflections: all but mxi import.
 * `dials_type` on every column, which the format allows and a reader may use.
 * Numbers bitshuffle-LZ4 (below, "Compression"), since 13 October; before,
   none in the programs' files -- gzip on one thread had made Graeme's
@@ -159,12 +159,12 @@ So the chain becomes
     mxi convert indexed.rflx -o other.rflx             # a .rflx rewritten
     mxi convert indexed.expt                           # experiments alone
 
-Written as the pair, the experiment list is as the .rflx has it, each
-sweep's crystal-less experiment with it (`docs/multi-lattice.md`, stage 2):
-DIALS reads it, and dials.split_experiments can take the crystal-less one off
-to be indexed. `--drop-sweeps` leaves them out instead, the lattices numbered
-from 0 and the spots of the sweep -- the unindexed -- given id -1, as
-dials.index leaves them.
+Written as the pair, each sweep's crystal-less experiment
+(`docs/multi-lattice.md`, stage 2) is left out once any experiment has a
+crystal, the lattices numbered from 0 and the spots of the sweep -- the
+unindexed -- given id -1, as dials.index leaves them. `--keep-sweeps` keeps
+them, the list as the .rflx has it: DIALS reads it, and dials.split_experiments
+can take the crystal-less one off to be indexed ("To DIALS", below).
 
 Either half may be absent, as the format allows; a `.refl` it writes is msgpack.
 

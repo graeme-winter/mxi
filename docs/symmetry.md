@@ -139,13 +139,13 @@ every subgroup's, the space groups judged by their absences, and the choice.
    nearer 0.968 (centrosymmetric) or 0.736 (not), the value reported, and said
    to be a weak guide outside 0.6 to 1.2, where Wilson's statistics do not hold.
 
-On the 300 image sweep, integrated here:
+On the 300 image sweep, integrated here (1.3.6):
 
                           here              dials.symmetry
     Patterson group       I m -3            I m -3
       likelihood          1.000             0.879
-      NetZcc              9.42              6.79
-      CC, CC-             0.99, 0.04        0.89, 0.18
+      NetZcc              7.52              6.79
+      CC, CC-             0.99, 0.24        0.89, 0.18
     reindex operator      b+c,a+c,a+b       b+c,a+c,a+b
     space group           I 2 3             I 2 3
                           (I 21 3 indistinguishable by absences under I)
@@ -155,9 +155,8 @@ dials.symmetry lists; monoclinic ones are named C 1 2/m 1, the reference
 setting, where dials.symmetry gives I 1 2/m 1. mxi scale on symmetrized.expt
 with no options gives merging statistics identical, and scaled.refl
 byte-identical, to mxi scale given the space group and change of basis by hand.
-The cell is written reindexed but not constrained: 77.93 77.90 77.89 A where
-dials.symmetry reports 77.898 (before the cell was made the group's, and before
-refinement in the group, below).
+The cell is written as the group's, 77.903 A on every edge, where dials.symmetry
+reports 77.898.
 
 **Cosym only for crystals indexed apart** (13 October). Crystals indexed
 together are in one setting, whatever refinement did after: their orientations

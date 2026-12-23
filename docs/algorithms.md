@@ -18,7 +18,8 @@ mask with it. `--split N` cuts a sweep into N for testing.
 
 **The extended dispersion threshold**, DIALS's default (`src/dext*`): a
 pixel is signal where the local index of dispersion and the local mean say so,
-over windows of 7 x 7, 5 x 5 and 11 x 11, on the CPU, CUDA or Metal; then
+over windows of 7 x 7, 5 x 5 and 11 x 11, on the CPU, CUDA or Metal, a row of
+the frame at a time as it is decompressed; then
 **connected components** over images, the spots' centroids and variances.
 Frames are read straight from their compressed chunks (bitshuffle-LZ4) by
 pread, outside HDF5's lock.
@@ -41,16 +42,24 @@ assignment and refinement. Several lattices (`--max-lattices`) found in turn,
 each spot assigned again to the lattice it lies nearest
 (`docs/multi-lattice.md`).
 
+**The beam centre from the spots**, where the header's is too far out to index
+(`mxi search-beam`, `docs/search_beam.md`): LABELIT's method (Sauter et al.
+2004), the detector moved over a grid until the lattice's strong periodicities
+pass through the origin.
+
 ## Refinement -- `mxi refine`
 
 **Weighted least squares on the spot centroids**, x and y on the detector and
 the rotation angle, by **Gauss-Newton with Levenberg damping**
 (`src/refine.hh`), with **analytical derivatives** for crystal, detector and
-beam, checked against finite differences. **Scan-varying** crystal as a cubic
-B-spline of control points, one every 10 degrees by default -- DIALS uses a
-Gaussian smoother; both smooth and local, not the same model. `--interval DEG`
-spaces the control points (one per 10 degrees by default; 20 or 30 for sparse
-data). Each control point's A is **tied weakly to the static A**
+beam, checked against finite differences. A crystal with a **space group** --
+from `mxi index --space-group` or `mxi symmetry` -- has its cell constrained to
+it, in the components of the reciprocal metric the group's rotations leave free
+(`docs/symmetry.md`, "Refinement in the group"); in P 1 nothing is constrained.
+**Scan-varying** crystal as a cubic
+B-spline of control points -- DIALS uses a Gaussian smoother; both smooth and
+local, not the same model. `--interval DEG` spaces the control points (one per
+10 degrees by default; 20 or 30 for sparse data). Each control point's A is **tied weakly to the static A**
 (`--crystal-restraint`, 1e6: a prior of about 0.1% of A's size), so that a
 control point the reflections do not hold stays where the static crystal is
 rather than wandering; and the scan-varying pass **starts from the static
@@ -79,9 +88,10 @@ for the partials on the first and last images.
 * **The profile model** after Kabsch (2010): the spot's spread in the
   diffracted beam's direction, sigma_b, from each refined spot's pixels about
   its predicted s1; the reflecting range, sigma_m, by maximum likelihood over
-  the images holding foreground -- as DIALS's defaults (`basic`; or weighted by
-  counts, `--sigma-m-estimator extended`). The foreground spans 3 sigma in
-  Kabsch's (eps1, eps2, eps3) frame.
+  the images holding foreground, each weighted by its counts, as DIALS's
+  `extended` estimator (each counted once, `--sigma-m-estimator basic`, before
+  1.3.3). The foreground is DIALS's: a pixel whose nearest corner lies within 3
+  sigma_b in Kabsch's (eps1, eps2), on every image of the box.
 * **Shoeboxes and masks**: each reflection's box, its foreground, and every
   neighbouring reflection's foreground -- any lattice's -- masked out of its
   background, as DIALS's 3d_threaded integrator does.
@@ -136,6 +146,15 @@ for the partials on the first and last images.
 * **The resolution limit** as dials.estimate_resolution's, CC half fitted.
 * **The cell's e.s.d.s from two-theta**, as dials.two_theta_refine.
 
+## Merging -- `mxi merge` (`docs/merge.md`)
+
+* **The merge**: the inverse-variance weighted mean over the Laue group's
+  equivalents, Friedel mates together and apart, as dials.merge.
+* **Amplitudes** after **French & Wilson** (1978), with cctbx's tables; DANO from
+  F(+) and F(-).
+* **FreeR flags** in CCP4's convention, each a hash of its index under the
+  lattice's symmetry, so that every data set of one lattice shares a free set.
+
 ## Clustering -- `mxi correlation` (`docs/correlation.md`)
 
 As dials.correlation_matrix (Thompson et al. 2025):
@@ -182,6 +201,8 @@ corrections, the columns, a batch an image with its header.
 * Bricogne (1986). The FFT in indexing.
 * Evans (2006). *Acta Cryst.* D62, 72-82. Scaling and outliers.
 * Evans (2011). *Acta Cryst.* D67, 282-292. Symmetry scoring.
+* French & Wilson (1978). *Acta Cryst.* A34, 517-525. Amplitudes from
+  intensities.
 * Gildea et al. (2014). *Acta Cryst.* D70, 2652-2666. Multi-lattice
   indexing; the real-space grid search.
 * Gildea & Winter (2018). *Acta Cryst.* D74, 405-410. cosym.
@@ -190,6 +211,8 @@ corrections, the columns, a batch an image with its header.
 * Leslie (1999). *Acta Cryst.* D55, 1696-1702. Summation.
 * Parkhurst et al. (2016). *J. Appl. Cryst.* 49, 1912-1921. The background
   GLM.
+* Sauter, Grosse-Kunstleve & Adams (2004). *J. Appl. Cryst.* 37, 399-409. The
+  beam centre from the spots.
 * Thompson et al. (2025). *Acta Cryst.* D81, 278-290. Intensity clustering.
 * Zhang et al. (2006). *J. Appl. Cryst.* 39, 112-119. distl.
 * Zwart, Grosse-Kunstleve & Adams (2006). Lattice symmetry, as gemmi has it.

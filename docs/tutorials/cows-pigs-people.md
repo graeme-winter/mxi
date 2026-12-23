@@ -260,7 +260,7 @@ mxi symmetry integrated.rflx
 mxi scale symmetrized.rflx --d-min-auto
 ```
 
-The same eight steps, import to export, are one command where nothing needs
+Those steps, with the export after them, are one command where nothing needs
 more than its options -- `--no-joint` to indexing, `--d-min-auto` to scaling
 (`mxi process --help`; `docs/process.md`):
 

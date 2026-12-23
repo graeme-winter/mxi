@@ -3,7 +3,7 @@
 STATUS: built, 15 October 2026 -- the correlation matrix, the cosym
 coordinates, OPTICS, each cluster as its own .rflx, and the report.
 
-`mxi correlation` is to do what dials.correlation_matrix does (Thompson et al.
+`mxi correlation` does what dials.correlation_matrix does (Thompson et al.
 2025, Acta Cryst. D81, 278-290): from a scaled file whose lattices are each a
 data set -- many crystals, as in Graeme's COWS_PIGS_PEOPLE tutorial -- find
 the groups of data sets that belong together, by their intensities, where

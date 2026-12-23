@@ -85,7 +85,7 @@ small, 25 with sigma 3, 15 with sigma 30. The reaches do not suffer from it.
 On the 30 degree insulin set:
 
 ```
-Anisotropy: none -- the Wilson model's B 22.8 A^2 in every direction (within 0.0 A^2); the data reach 1.63 A
+Anisotropy: none -- the Wilson model's B 22.6 A^2 in every direction (within 0.0 A^2); the data reach 1.63 A
   reach: where the merged mean I/sigma falls below 2
 ```
 
@@ -180,7 +180,9 @@ Unexplained, so far: the centric <I^2>/<I>^2 on the same insulin data, 3.27
 here against xtriage's 2.85, where the centric N(z) agreed -- a few of the
 strongest centric reflections, not the bulk, and not outliers (xtriage removed
 none). Their merging is the next place to look: xtriage merged mxi's
-scaled.mtz itself.
+scaled.mtz itself. With 1.3.6 the 30 degree insulin set gives 2.88 over the range
+it chooses, 10 to 2.21 A, and 2.98 to 1.70 A: xtriage to be run on the same file
+again before looking further.
 
 ## Tested, and to come
 
