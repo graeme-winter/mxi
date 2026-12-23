@@ -9,7 +9,8 @@ to find which crystals belong together, and `mxi combine` and `mxi split` to
 join and part runs. It reads and writes DIALS' formats, so any stage can be
 swapped for DIALS' own. One program, `mxi`, every step a command of it (since
 1.1: `mxi find`, where the notes below, written before, say `mxi_find`).
-Version 1.1.1; `RELEASE_NOTES.md` says what each release changed. `docs/review.md` is the guide for someone meeting the code
+`RELEASE_NOTES.md` says what each release changed, the version in
+`CMakeLists.txt`. `docs/review.md` is the guide for someone meeting the code
 for the first time; `docs/algorithms.md` lists the methods.
 
 Two pieces share this repository and are not one program:
@@ -24,8 +25,8 @@ referee that depends on the thing it judges is not one. Nothing in `src/` or
 `apps/` may import it, and it must never import them; it reads files, which is
 the whole point.
 
-The build requires HDF5 and the gemmi and bitshuffle submodules, and stops at
-configure without them (`git submodule update --init --recursive`): nothing is
+The build requires HDF5 and the gemmi and bitshuffle submodules (and on Linux
+mimalloc's), and stops at configure without them (`git submodule update --init --recursive`): nothing is
 left out silently. The spot finder was a project of its own until October; it
 now uses the library's table writer (`src/spot_table.cc` builds a library
 table) and the library's experiment lists (`src/experiment_images.cc`, the one
@@ -132,6 +133,16 @@ is still to measure.
 For a new session to pick up from. `docs/outstanding.md` is the list of open work; this section is what is in
 flight and how the work is done here. People follow this project: keep the
 README, `docs/review.md` and this handover true as things change.
+
+**Since 1.3.6 (22 and 23 December).** `mxi find --gpu` thresholds a row at a time
+too, one kernel walking down each strip of columns (`src/dext_walk.hh`), the
+default on CUDA and Metal; `--whole-frame` runs the three kernels, the reference,
+as on the CPU it runs `dext()`. The 16M sweep: 18.6 s against 39.9 on the Ryzen's
+RTX 4060, 5.85 against 14.3 on the M4 Max. Decoding the chunk on the device was
+measured and left as a bench (`docs/gpu.md`). Then the documents reviewed against
+the code and a run of mxi-test-data's ins10: what was found is in the commits of
+23 December; `python/tests/test_documents.py` now checks every document, where
+it had a list kept by hand; items 107 and 108 opened.
 
 **1 December, since 1.3.4: the trusted range applied** (github.com/graeme-winter/mxi/issues/1;
 `docs/integration.md`, "Overloads"; `docs/outstanding.md` 7 closed, 104
@@ -415,30 +426,31 @@ shadow is the low-count region, the flare the high-background region around it.
   ran them (Graeme); CUDA not built here.
 * **The anomalous slope** on the ten-turn insulin rose from 1.04 to 1.52 with
   the model's variances; on the data here Friedel and random-half splits
-  agree, so likely real signal. A random-half line beside the slope in
-  `mxi_scale` would settle it on his data -- offered, not built.
+  agree, so likely real signal. The random-half line since beside the slope
+  (`docs/scaling.md`, "The anomalous slope and its control") has it 1.034 there:
+  signal (item 65).
 
 * **8BXT, a third not profile fitted** (item 51): `mxeq failures` on its table,
   integrated without `--gpu`, says which reason and where.
 * **`mxi_import` across data sets** (item 49): dials.import and mxi_import on
   each master, `mxeq compare-expt`.
-* **The fused CUDA threshold** (`SPOTFINDER_GPU_FUSED=1`): compiled, never run.
+* **The fused CUDA threshold** (`MXI_GPU_FUSED=1`): compiled, never run, and
+  overtaken by the walk (above).
 * **The CUDA and Metal sides** of the device-reason messages: not compiled here.
 
 **Measured and settled:** CUDA profile fitting on an RTX 4060, 94.7 s against
 103.8 on dense ferritin; HDF5's lock not what limits reading (item 48); on
-ferritin sigma_m agrees with its partials; and insulin's is not too wide
-either -- at 0.086 rather than 0.128 degrees it merged worse (items 1, 3).
-
-**Next (Graeme):** item 4, the background half to one per cent high at low
-resolution on bare background -- a plane or a radial term to test the
-curvature near the beam.
+ferritin sigma_m agrees with its partials. Insulin's was too wide after all, and
+the background's one per cent the foreground's shape: both DIALS's since 1.3.3
+(items 3, 4, 63).
 
 **Paused:** background and summation on a device (item 47).
 
-**Removed, and why:** reading frames around HDF5's lock with pread, and not
-zeroing shoeboxes on opening: each byte-identical, neither faster where it
-mattered. A model of the images' background, for the backstop: a heuristic,
+**Removed, and then done after all:** reading frames around HDF5's lock with
+pread (`read_chunk`, 14 October), and not zeroing shoeboxes on opening (13
+November): each byte-identical, and neither faster where it was first tried;
+what brought them back was a measurement on other machines
+(`docs/integration.md`). **Removed, and why:** a model of the images' background, for the backstop: a heuristic,
 Graeme's objection, and never built.
 
 ### How work is done here
@@ -493,8 +505,9 @@ Graeme's objection, and never built.
   `mxi_integrate refined.rflx --threads 4`;
   `mxi_symmetry integrated.rflx`;
   `mxi_scale symmetrized.rflx`. It gives I 2 3 by
-  b+c,a+c,a+b, Rmeas 0.041, error model a 1.009 and b 0.0244 (1.017 and 0.0236
-  with five scan blocks, the default before 29 September 2026).
+  b+c,a+c,a+b, Rmeas 0.041, and since 1.3.6 an error model of a 1.047 for the
+  variance with no signal, 1.266 for the rest, and b 0.0179 -- as `mxi process
+  test-data/ins10/ins10_1.nxs` does from the images, in 16 s on two cores.
 * **A CUDA compile check** is possible here, not a run: `apt-get install
   nvidia-cuda-toolkit` (12.0, some 5 GB), then `cmake -DSPOTFINDER_CUDA=ON
   -DCMAKE_CUDA_ARCHITECTURES=89`. A GPU branch of `find_spots.cc` alone can be
@@ -629,8 +642,9 @@ axis at *simultaneously non-zero* angles. Asserted, so that substituting better
 data makes the test fail rather than silently start passing for a new reason.
 
 **Still open, and a green suite says nothing about any of them:** the
-composition order *against data*, `first_image != 1`, multi-panel detectors,
-and the `hierarchy` block, which is ignored.
+composition order *against data*, multi-panel detectors, and the `hierarchy`
+block, which is ignored. (`first_image != 1` was a third, and a bug:
+`docs/multi-sweep.md`, step 3.)
 
 ## Indexing: three things that produced plausible wrong answers
 
