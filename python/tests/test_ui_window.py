@@ -426,7 +426,7 @@ def test_a_steps_notes_and_their_guides(tmp_path, monkeypatch):
         assert opened == [link(NOTES["index"].read[1][1])]
         assert (
             opened[0]
-            == "https://github.com/APS-24ID/mxi/blob/master/docs/multi-lattice.md"
+            == "https://github.com/graeme-winter/mxi/blob/main/docs/multi-lattice.md"
         )
         choose(w, "scale")
         assert NOTES["scale"].does in w.notes.get("1.0", "end"), "each step its own"
