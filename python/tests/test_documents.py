@@ -20,28 +20,17 @@ import shutil
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-DOCUMENTS = [
-    "README.md",
-    "CLAUDE.md",
-    "python/README.md",
-    "python/CLAUDE.md",
-    "docs/integration.md",
-    "docs/integration_history.md",
-    "docs/gpu.md",
-    "docs/scaling.md",
-    "docs/symmetry.md",
-    "docs/outstanding.md",
-    "docs/review.md",
-    "docs/README.md",
-    "docs/conventions.md",
-    "docs/spots.md",
-    "docs/spots_notes.md",
-    "docs/tutorials/cows-pigs-people.md",
-    "RELEASE_NOTES.md",
-    "docs/mask.md",
-]
+# Every Markdown file of the repository's own. It was a list kept by hand,
+# which half the documents written since were never added to.
+DOCUMENTS = sorted(
+    str(f.relative_to(ROOT))
+    for f in ROOT.rglob("*.md")
+    if not ({"third_party", "node_modules", "build"} & set(f.parts))
+    and not any(part.startswith(".") for part in f.relative_to(ROOT).parts)
+)
 PATH = re.compile(
-    r"`([A-Za-z0-9_./-]+/[A-Za-z0-9_.-]+\.(?:md|cc|h|hh|py|cmake|txt|json))`"
+    r"`([A-Za-z0-9_./-]+/[A-Za-z0-9_.-]+"
+    r"\.(?:md|cc|cu|h|hh|metal|py|cmake|sh|toml|yml|txt|json))`"
 )
 PROGRAM = re.compile(r"`(mxi_[a-z]+)`")
 
@@ -152,6 +141,11 @@ def _commands():
 
 # The histories, which name programs as they were: mxi_find before 1.1.
 HISTORIES = {"docs/integration_history.md", "CLAUDE.md", "RELEASE_NOTES.md"}
+# (document, command): the old name shown deliberately, with the reason.
+SHOWN = {
+    ("docs/commands.md", "scale"): "mxi show --step's help: a step as files name it",
+    ("docs/process.md", "untrusted"): "mxi process's own words, a file's creator",
+}
 
 # An old program name, mxi_find, not a file's (mxi_find.log, mxi_view.py,
 # apps/mxi_find.cc) nor a step's as files record it ("mxi_find").
@@ -180,24 +174,15 @@ def test_programs_are_named_as_mxi_commands(document):
         {
             m
             for m in OLD_NAME.findall(text)
-            if m in commands and f"mxi_{m}" not in PYTHON_MODULES
+            if m in commands
+            and f"mxi_{m}" not in PYTHON_MODULES
+            and (document, m) not in SHOWN
         }
     )
     assert not stale, f"{document} still names programs the old way: mxi_{stale}"
 
 
-# Every Markdown file of the repository's own, for the wrapping test: not
-# only DOCUMENTS, which the other checks were built on -- correlation.md and
-# multi-lattice.md had wrapped lines too and are in neither.
-ALL_MARKDOWN = sorted(
-    str(f.relative_to(ROOT))
-    for f in ROOT.rglob("*.md")
-    if not ({"third_party", ".git", "node_modules", "build"} & set(f.parts))
-    and not any(part.startswith(".") for part in f.relative_to(ROOT).parts)
-)
-
-
-@pytest.mark.parametrize("document", ALL_MARKDOWN)
+@pytest.mark.parametrize("document", DOCUMENTS)
 def test_no_wrapped_line_reads_as_a_list_item(document):
     """A line of prose that wrapping starts with "+ ", "- " or "167. " is a
     list item to Markdown: review.md's "I_bg (1 / + m/n)" rendered as a
@@ -217,5 +202,33 @@ def test_no_wrapped_line_reads_as_a_list_item(document):
             continue
         before = lines[i - 1]
         if before.strip() and not allowed_before.search(before):
+            found.append(f"{document}:{i + 1}: {line[:60]}")
+    assert not found, "\n".join(found)
+
+
+def _cells(row):
+    """How many cells GitHub sees: a bar parts them inside backticks too,
+    unless escaped."""
+    return len(re.split(r"(?<!\\)\|", row.strip().strip("|")))
+
+
+@pytest.mark.parametrize("document", DOCUMENTS)
+def test_every_table_row_has_its_headers_columns(document):
+    """GitHub drops what lies past a table's last column: README's row for mxi
+    scale, `--absorption-level low|medium|high` in it, had lost all its options
+    from "medium" on."""
+    fence, columns, found = False, None, []
+    lines = (ROOT / document).read_text().splitlines()
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        if fence or not line.startswith("|"):
+            columns = None
+            continue
+        if re.fullmatch(r"\|(\s*:?-+:?\s*\|)+", line.strip()):
+            columns = _cells(line)
+            if i and _cells(lines[i - 1]) != columns:
+                found.append(f"{document}:{i}: {lines[i - 1][:60]}")
+        elif columns is not None and _cells(line) != columns:
             found.append(f"{document}:{i + 1}: {line[:60]}")
     assert not found, "\n".join(found)

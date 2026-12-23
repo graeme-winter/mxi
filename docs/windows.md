@@ -29,7 +29,7 @@ Found by searching the source for system headers and calls (src, apps):
 
 | Where | What | On Windows |
 | --- | --- | --- |
-| `src/self_path.cc` | the executable's own path: `/proc/self/exe`, `_NSGetExecutablePath`, `realpath` | **gone, 7 November**: nothing needs it |
+| src/self_path.cc | the executable's own path: `/proc/self/exe`, `_NSGetExecutablePath`, `realpath` | **gone, 7 November**: nothing needs it |
 | `apps/mxi_process.cc` | each step started and waited for: `posix_spawn`, `waitpid` | **gone, 7 November**: each step a call |
 | `src/progress.hh` | whether a terminal, and its width: `isatty`, `ioctl(TIOCGWINSZ)`; its bar written with `::write` | **done, 7 November**: `platform.hh`'s `stderr_is_terminal`, `stderr_columns`; the bar through C's own `stderr` |
 | `src/timing.hh` | peak memory for `--timing`: `getrusage` | **done, 7 November**: `platform.hh`'s `peak_memory_mb` (`K32GetProcessMemoryInfo` on Windows, no psapi to link) |
@@ -42,7 +42,7 @@ Found by searching the source for system headers and calls (src, apps):
 | `CMakeLists.txt` | `-Wall -Wextra -Wpedantic` on every target | by compiler: `/W4` for MSVC, or clang-cl, which takes them |
 
 Not found: `fork`, `mmap`, `dlopen`, `pthread` (threads are `std::thread`),
-`long double`, `H5T_NATIVE_LONG`. `mxi_readtest` (a diagnostic timing reads)
+`long double`, `H5T_NATIVE_LONG`. `mxi readtest` (a diagnostic timing reads)
 can be left out of a Windows build.
 
 **Text mode.** On Windows a file opened without binary mode has its line
@@ -95,7 +95,7 @@ and the interface started only as `mxi-ui` and `mxi-view`.
 its posix_spawn, waitpid and use of self_path gone; a run that stops at a
 failing step, its logs as before). mxi is one binary whose commands are functions
 (`mxi_find_main` and the rest), so `mxi process` can call them. Gone:
-`posix_spawn`, `waitpid`, `environ`, and its use of `src/self_path.cc`.
+`posix_spawn`, `waitpid`, `environ`, and its use of src/self_path.cc.
 Needed, each modest: the log mirror made a scope -- pushed as a step starts,
 popped as it ends, its file closed and the output before it restored, where
 each step now relies on its process ending; three `std::exit` (`--help` and
@@ -111,9 +111,9 @@ returns keeps it.
 
 **`mxi-ui` and `mxi-view` only** (done, 7 November: `mxi ui` and `mxi
 view`, typed, say where they went; the build installs `mxi-view` beside
-`mxi-ui`; `src/self_path.cc` deleted, nothing using it). Gone: mxi's starting of Python
+`mxi-ui`; src/self_path.cc deleted, nothing using it). Gone: mxi's starting of Python
 (`python_command` in `apps/mxi.cc`, `execv` of a `#!` script) and the other
-use of `src/self_path.cc`, which goes with both changes made. On Windows pip
+use of src/self_path.cc, which goes with both changes made. On Windows pip
 makes the wheel's entry points small `.exe` launchers itself: nothing to port.
 The cost is to users: `mxi view` and `mxi ui` are in the README, the
 tutorials, the guides and the tests, and the release archive's interface,
@@ -128,7 +128,7 @@ process, the part hardest to make the same on three systems.
 **The platform layer, done 7 November**: `src/platform.hh`, header-only, a
 POSIX half and a Windows half -- `stderr_is_terminal`, `stderr_columns`,
 `peak_memory_mb`, `open_for_reading` and `read_at`. Outside it, no POSIX
-header in the code but the diagnostic `mxi_readtest`, left out of a Windows
+header in the code but the diagnostic `mxi readtest`, left out of a Windows
 build.
 
 **Checked without Windows** (`scripts/check_windows.sh`): every source
@@ -300,7 +300,7 @@ or the C runtime's; 7-Zip), and the wheel, installed in a fresh environment
 and its `mxi.exe` run. CMake: warnings by compiler (`MXI_WARNINGS`, `/W4` for
 clang-cl and cl, which read `-Wall` as every warning there is), the C runtime
 linked in, `NOMINMAX`, `_CRT_SECURE_NO_WARNINGS`, `/utf-8`, `/bigobj`;
-`mxi_readtest` and the build directory's command links left out on Windows.
+`mxi readtest` and the build directory's command links left out on Windows.
 The C++ tests' `/tmp` and `/dev/null` made the system's temporary directory.
 The Python suite not yet run there: written for POSIX.
 
