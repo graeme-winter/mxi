@@ -6,8 +6,9 @@
 // page cache in 0.7 s. This reads every frame of the images an .expt names, on
 // N threads, one of two ways, and decompresses each as the programs do:
 //
-//   --direct-chunk  through the series reader the programs use: HDF5's
-//                   H5Dread_chunk, under the reader's lock
+//   --direct-chunk  through the series reader the programs use: each chunk
+//                   looked up under HDF5's lock, then read outside it
+//                   (MXI_READ_CHUNK=hdf5 for H5Dread_chunk, under the lock)
 //   --pread         every chunk's place in its file found first, from HDF5,
 //                   then each frame read with pread, outside any lock
 //
@@ -147,7 +148,9 @@ const char *kUsage =
     "  threads, and reports how fast -- to measure reading apart from the\n"
     "  programs that use it.\n"
     "  --direct-chunk    through the series reader the programs use:\n"
-    "                    H5Dread_chunk under the reader's lock\n"
+    "                    each chunk looked up under HDF5's lock, then\n"
+    "                    read outside it (H5Dread_chunk, under the lock,\n"
+    "                    with MXI_READ_CHUNK=hdf5 in the environment)\n"
     "  --pread           every chunk's place found first, then each frame\n"
     "                    read with pread, outside any lock\n"
     "  --frames N        the first N frames only\n"

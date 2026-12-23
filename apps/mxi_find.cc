@@ -251,10 +251,10 @@ void usage(const char *program, mxi::Stream to = mxi::Stream::err) {
   mxi::print_to(
       to,
       "usage: %s IMPORTED.rflx [options]\n"
+      "       %s MASTER.nxs [options]\n"
       "  -j, --threads N   threads for everything this does in parallel; 0, "
       "every\n"
       "                    core this job may use (0)\n"
-      "       %s MASTER.nxs [options]\n"
       "\n"
       "Strong spots on every image of every sweep: the input an experiment\n"
       "list, as mxi import writes it (or a DIALS .expt), naming where each\n"
@@ -279,13 +279,12 @@ void usage(const char *program, mxi::Stream to = mxi::Stream::err) {
       "                     against\n"
       "  --gpu-force        32-bit frames narrowed to 16 bits, so that a GPU "
       "of\n"
-      "                     16 bits only takes them: the bad-pixel and\n"
-      "                     the 16-bit one, every other count as it is, "
-      "stopping "
-      "at\n"
-      "                     one of 0xFFFD or more. mxi max says whether a "
-      "series\n"
-      "                     fits. The same spots as the 32-bit threshold\n"
+      "                     16 bits only takes them: the bad pixel's marker "
+      "and\n"
+      "                     the tile join's to the 16-bit ones, every other\n"
+      "                     count as it is, stopping at one of 0xFFFD or\n"
+      "                     more. mxi max says whether a series fits. The\n"
+      "                     same spots as the 32-bit threshold\n"
       "  --no-shoeboxes     leave out the pixel data, which is most of the\n"
       "                     file and is not needed for indexing\n"
       "  --hot-fraction F   a pixel signal on this share of the images or "
@@ -612,9 +611,9 @@ void threshold(const std::uint8_t *frame, std::vector<SignalPixel> *signal,
     throw std::runtime_error("the threshold rejected the frame");
 }
 
-// The streamed threshold, the CPU's default: the frame's rows from its chunk a block at
-// a time, each row given the detector's pixel mask and the trusted range as
-// apply_pixel_mask and mark_outside_trusted give the whole frame, then
+// The streamed threshold, the CPU's default: the frame's rows from its chunk a
+// block at a time, each row given the detector's pixel mask and the trusted
+// range as apply_pixel_mask and mark_outside_trusted give the whole frame, then
 // thresholded with the rows before it. No frame buffer. Returns how many
 // counts were above the trusted range.
 template <typename T>
@@ -1110,19 +1109,18 @@ std::int32_t find_one(Options options, std::size_t index, mxi::Timing &timing,
   mxi::print(
       "Finding spots on %" PRIu64 " images\n",
       static_cast<std::uint64_t>(restricted > 0 ? restricted : info.images));
-  mxi::detail("Series %s: %" PRIu64 " images of %" PRIu64 " x %" PRIu64
-              " pixels (fast x slow), from %s, "
-              "%d thread%s, "
-              "on the %s\n",
-              info.name.c_str(), static_cast<std::uint64_t>(info.images),
-              static_cast<std::uint64_t>(info.width),
-              static_cast<std::uint64_t>(info.height),
-              source->describe().c_str(), options.threads,
-              options.threads == 1 ? "" : "s",
-              options.gpu ? (options.whole_frame ? "GPU, whole frames"
-                                                 : "GPU, a row at a time")
-                          : (options.stream ? "CPU, a row at a time"
-                                            : "CPU, whole frames"));
+  mxi::detail(
+      "Series %s: %" PRIu64 " images of %" PRIu64 " x %" PRIu64
+      " pixels (fast x slow), from %s, "
+      "%d thread%s, "
+      "on the %s\n",
+      info.name.c_str(), static_cast<std::uint64_t>(info.images),
+      static_cast<std::uint64_t>(info.width),
+      static_cast<std::uint64_t>(info.height), source->describe().c_str(),
+      options.threads, options.threads == 1 ? "" : "s",
+      options.gpu
+          ? (options.whole_frame ? "GPU, whole frames" : "GPU, a row at a time")
+          : (options.stream ? "CPU, a row at a time" : "CPU, whole frames"));
   if (info.masked_pixels > 0)
     mxi::detail("%" PRIu64 " pixels masked by the detector's own pixel_mask\n",
                 static_cast<std::uint64_t>(info.masked_pixels));
@@ -1198,7 +1196,7 @@ std::int32_t find_one(Options options, std::size_t index, mxi::Timing &timing,
       }
 
       FrameBuffer buffer;
-      FrameBuffer narrowed; // --gpu-force: a 32-bit frame as 16 bits
+      FrameBuffer narrowed;       // --gpu-force: a 32-bit frame as 16 bits
       mxi::decompress::Rows rows; // the CPU's default, a row at a time
       mxi::series::Frame frame;
       std::string key;

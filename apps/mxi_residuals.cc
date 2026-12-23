@@ -66,12 +66,13 @@ int run_residuals(int argc, char **argv) {
   Timing timing(args.has("--timing"));
   double mark = Timing::now();
   if (args.help) {
-    mxi::print("usage: mxi residuals EXPT REFL [--bins N] [--clip PX]\n"
+    mxi::print("usage: mxi residuals FILE.rflx | EXPT REFL [--bins N] "
+               "[--clip PX]\n"
+               "                     [--modules FASTW,FASTGAP,SLOWW,SLOWGAP] "
+               "[--timing]\n"
                "  -j, --threads N   threads for everything this does in "
                "parallel; 0, every\n"
-               "                    core this job may use (0)\n"
-               "                     [--modules FASTW,FASTGAP,SLOWW,SLOWGAP] "
-               "[--timing]\n");
+               "                    core this job may use (0)\n");
     return 0;
   }
   if (!args.ok) {

@@ -33,7 +33,7 @@ const char *const kUsage =
     "\n"
     "Each image set's untrusted regions -- circles, rectangles and polygons\n"
     "on the detector, and single pixels, that spot finding and integration\n"
-    "leave out, as they do the detector's own bad pixels. mxi view draws "
+    "leave out, as they do the detector's own bad pixels. mxi-view draws "
     "them;\n"
     "this lists, sets, clears and adds hot pixels to them. With none of\n"
     "--set, --clear and --hot, lists them.\n"

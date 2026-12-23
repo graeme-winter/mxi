@@ -31,7 +31,7 @@ namespace {
 
 void usage(const char *program) {
   mxi::print(
-      "usage: %s [options] EXPT REFL\n"
+      "usage: %s [options] FILE.rflx | EXPT REFL\n"
       "  -j, --threads N   threads for everything this does in parallel; 0, "
       "every\n"
       "                    core this job may use (0)\n"
