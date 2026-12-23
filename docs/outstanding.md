@@ -1,12 +1,15 @@
 # What is outstanding
 
 STATUS: the one list of open work, gathered from every document. An item's
-evidence is in the document named; when an item is done, it moves to "Closed"
-at the end and the document it concerns says what was found. Numbers do not
+evidence is in the document named; when an item is done, it moves to "Closed",
+near the end, and the document it concerns says what was found. Numbers do not
 change when items close. Items are grouped by where the work is, and
 marked **correctness** where a number is known to be wrong, or **capability**
 where something is missing. Every open item was checked against the code and the
-history on 20 October: four closed, nine rewritten to what is now true.
+history on 20 October: four closed, nine rewritten to what is now true. On 23
+December, reading the documents against the code: 4 and 63, resolved in 1.3.3,
+moved to "Closed"; 52 and 53, paused and never closed, out of it; 34, 35, 49 and
+106 brought up to date; 107 and 108 new.
 
 ## Integration
 
@@ -164,26 +167,6 @@ history on 20 October: four closed, nine rewritten to what is now true.
     and 1.6 times too small for the strongest (2.45), the model fitted a 1.94,
     b 0.016 -- too much of a, too little of b. The truth-based calibration by
     intensity is the measure to choose the fit by.
-* **63.** **decision -- sigma_m: the rocking curve's width, and how far the
-    box must reach, are two numbers.** mxsim's note (15 October): the basic
-    estimator, one sample an image holding foreground counted once, as
-    DIALS's default, measures how far a spot's foreground spans, which grows
-    with brightness -- on NE-CAT insulin 0.040 degrees for the weakest sixth to
-    0.179 for the strongest. Weighted by each image's counts (DIALS's
-    `extended`; `mxi integrate --sigma-m-estimator extended`) it is 0.0835 on
-    insulin here, with mxsim's 0.0826, its second moments' 0.083 to 0.090 and
-    DIALS's 0.089. But integrated with it insulin merges worse: R merge 0.035 to
-    0.039, the low shell 0.026 to 0.032, <I/sigma> 17.5 to 16.4 (as item 3's
-    0.086 did). mxi profile says why: at that width the rotation profile's
-    core is near Gaussian but its tails are heavy -- 0.934, 0.982 and 0.996 of
-    the counts within 2, 3 and 4 sigma, where a Gaussian holds 0.954, 0.997
-    and 0.99994 -- so a box of 3 sigma loses 1.8 per cent of every spot's
-    counts, unevenly; basic's inflated sigma_m happens to set the box where
-    0.999 are held. Proposed: sigma_m from the extended estimator, the box's
-    extent in rotation set to the n sigma that holds 0.997 of the counts (4
-    here, 0.33 degrees). basic stays the default until decided. sigma_b is
-    not a discrepancy: it is the total angle about s1, so a per-axis width
-    times root 2, as DIALS's.
 * **1.** **correctness -- Partials come out high.** Judged by symmetry equivalents,
    observations with partiality below 0.9 are 10.5 per cent high, and those in
    the first two and last five images 4 to 5 per cent: partiality looks
@@ -249,38 +232,6 @@ history on 20 October: four closed, nine rewritten to what is now true.
   mixed signs -- low at 0.80 to 0.95, high
   below 0.80 -- are something more, the detector's own at its gaps perhaps:
   to look at with a module boundary's pixels.
-* **4.** **correctness -- The background is about one per cent high at low
-   resolution.** A guard ring around the foreground would likely fix it.
-   `docs/integration.md`.
-  **Resolved, 22 November (1.3.3):** the foreground's shape, not a missing guard
-  ring. Integrating DIALS's own models of the 30 degree ins10_1 with DIALS's
-  profile model, mxi's foreground was 0.81 to 0.85 of DIALS's in pixels, the
-  tails it left out counted as background: 0.2 to 1 per cent high. With DIALS's
-  rule (`docs/integration.md`, "The foreground"), now the default, the
-  foreground is DIALS's for 99.5 per cent of reflections and the background
-  within 0.2 per cent.
-  Measured on bare background (insulin's crystal turned 3 degrees): mean I
-  -0.5 to -1.0 per cent of the background under the foreground from 55 to 2.25
-  A, at 4 to 6 standard errors, nothing at high resolution. With no spot
-  there, not a spot's tails: a guard ring would not mend it. Likeliest the
-  background's curvature near the beam, which a constant model fitted around
-  the foreground cannot follow; a plane or a radial term to test it. DIALS's
-  default model is constant too.
-  Measured again (13 October 2026), and the low-resolution shape was the
-  test's: the crystal turned alone sat among the real crystal's spots, which
-  it could not mask. Turned and real integrated together, two lattices, the
-  real spots masked as in any run: the turned boxes meeting no real reflection
-  (13959) are -0.36 to -0.57 per cent at every resolution, +-0.15 to 0.24 --
-  not curvature, which would follow resolution -- and those whose foreground
-  holds part of a real spot +3 to +9, which had made the high shells positive.
-  Not the estimator: flat Poisson backgrounds through glm_background, 0.1 to 2
-  counts a pixel, 300 to 1000 pixels, within +0.17 per cent, nothing at
-  insulin's pixel counts. Partly the real spots' tails past their masked 3
-  sigma foregrounds -- thermal diffuse scattering among them, which every run
-  has: -0.58 per cent for the turned boxes nearest a real reflection, -0.28
-  +-0.12 for the farthest fifth. Some 0.3 per cent not yet explained. A
-  constant fraction of the background, so for a weak reflection -0.4 per cent
-  of I_bg under it: about -0.07 sigma at insulin's 300 counts.
 * **5.** **correctness -- A dependence of the z centre on strength remains** after
    `--postrefine`, +0.018 images for the weakest to -0.036 for the strongest:
    the integrator's centre on an asymmetric rocking curve.
@@ -362,6 +313,7 @@ history on 20 October: four closed, nine rewritten to what is now true.
     (`docs/conventions.md`). The third, a scan not beginning at image one, is
     settled: z anchored to the scan's first image, as dxtbx (`docs/multi-sweep.md`,
     step 3), and the spot finder reads only the scan's frames (`docs/spots.md`).
+
 ## Symmetry
 
 * **66.** **capability -- cosym refusing a poor fit.** Crystals indexed
@@ -409,6 +361,7 @@ history on 20 October: four closed, nine rewritten to what is now true.
     sigmas 2.5 times too large. Close once the weakest crystal's 0.79 is
     checked again.
 * **22.** **capability -- No free-set validation**, the check for overfitting.
+
 ## New programs
 
 * **28.** **mxi export: mmCIF.** The unmerged MTZ is written, as dials.export's
@@ -432,21 +385,24 @@ history on 20 October: four closed, nine rewritten to what is now true.
     xtriage removed no outliers -- a few of the strongest centric reflections,
     not the bulk. xtriage merged scaled.mtz itself; mxi triage merges
     scaled.rflx with its own selection (partiality 0.4): the merging is the next
-    place to look. Seen 6 November.
+    place to look. Seen 6 November. With 1.3.6, on 30 degrees of insulin, 2.88
+    over the range it chooses (10 to 2.21 A) and 2.98 to 1.70 A: to compare with
+    xtriage again first.
 * **84.** **mxi triage's Wilson fit before the twin tests** takes the
     reflections as P1's, all acentric, epsilon 1 (it is `mxi symmetry`'s,
     laue.hh); xtriage's knows each one's. Little to the scale and B, but a fit
     that knows them is the right one.
-## The spot finder
 
+## The spot finder
 
 * **34.** **untested -- Two paths of the CUDA backend**: its 32-bit
   instantiation, which wants 32-bit data, and its `stage2_direct` kernel
-  (`MXI_GPU_STAGE2=direct`). `stage0_tile` has run on real data on an RTX
+  (`MXI_GPU_STAGE2=direct`, with `--whole-frame` since the walk is the default). `stage0_tile` has run on real data on an RTX
   4060, output byte-identical to the direct kernel's, and slower. The paths it
   runs agree with Metal exactly. `docs/spots.md`.
-* **35.** **speed -- Where the spot finder's time goes.** `mxi find --timing`,
-  on 3600 frames of 4148 x 4362 pixels, 10 GB compressed, with 16 threads:
+* **35.** **speed -- Where the spot finder's time goes.** Measured with the
+  three kernels, before the walk (item 106: 5.85 s on Metal, 18.6 on CUDA), which
+  is what "Faster means" below asked for. `mxi find --timing`, on 3600 frames of 4148 x 4362 pixels, 10 GB compressed, with 16 threads:
   * **Metal, 13.9 s:** reading from HDF5 39 per cent of the threads' time, 24 ms a
     frame from an external drive -- 10 GB in 13.9 s is 0.72 GB/s, in the range of
     a USB 3.2 drive; a second run with the file in the page cache would say
@@ -461,11 +417,11 @@ history on 20 October: four closed, nine rewritten to what is now true.
     card, 37.4 thread-seconds against 32.4, so direct stays the default there,
     the reverse of Apple silicon. Faster means the windowed sums cost less:
     running sums independent of the window's size, or fused stages, measured on
-    the card. A fused kernel for that is written (`MXI_GPU_FUSED=1`,
-    `docs/spots.md`), verified against the CPU tile by tile and compiled for the
-    4060, not yet run: `ctest -R dext_gpu`, then `cmp` and `--timing` against the
-    three kernels on real data. HDF5's lock shows too: reading takes 4.6 thread-seconds on 8
-    threads and 22.5 on 16, for the same data. `docs/spots.md`.
+    the card. A fused kernel for that was written first (`MXI_GPU_FUSED=1`, with
+    `--whole-frame`; `docs/spots.md`), verified against the CPU tile by tile and
+    compiled for the 4060, never run there, and overtaken by the walk. HDF5's
+    lock shows too: reading takes 4.6 thread-seconds on 8 threads and 22.5 on
+    16, for the same data. `docs/spots.md`.
 
 * **106.** **speed -- After the threshold a row at a time** (item 105,
   closed). On the 16M sweep on the Ryzen the CPU's threshold is now the
@@ -474,13 +430,11 @@ history on 20 October: four closed, nine rewritten to what is now true.
   baseline, to see what wider vectors give; bands of a frame on several
   threads for live feedback; the same block reader for integration's frames,
   decoding only the blocks a shoebox row needs (item 11; quickening's
-  48d9667); compressed blocks sent to the device rather than frames (item
-  35). The device's side of it is written and verified by emulation, not yet
-  run on a card: `docs/gpu.md`, "The threshold a row at a time on the
-  device" -- the walk kernel (now `--gpu`'s default, `--gpu --whole-frame` for the three kernels) and the decoder
-  (`bench_bslz4_gpu`), on CUDA and Metal, and two things found in the CUDA
-  path as it is (a fused multiply-add in the Poisson test; workers spinning
-  in `cudaStreamSynchronize`). The walk is now the default on both: on
+  48d9667); the device's side of it is done (`docs/gpu.md`, "The threshold a row at a
+  time on the device"), but for two things found in the CUDA path: a fused
+  multiply-add in the three kernels' Poisson test, and workers spinning in
+  `cudaStreamSynchronize`. The walk kernel is the default on both
+  (`--gpu --whole-frame` for the three kernels): on
   Metal (M4 Max) 5.85 s against 14.3 on the 16M sweep, on CUDA (RTX 4060)
   18.6 s against 39.9 -- still behind the Ryzen's 32 CPU threads at 16.3,
   its frames' decompression bound by memory bandwidth. Decoding on the GPU
@@ -500,8 +454,7 @@ history on 20 October: four closed, nine rewritten to what is now true.
 
 * **49.** **population -- `mxi import` across data sets.** Right on two masters
   from two writers, and against dials.import on insulin the same in all but the
-  file's own size and the exposure time (count_time here, 0 there; to settle on
-  a matched pair). For each new data set: dials.import and mxi import on the same
+  file's own size (the exposure time settled since: `docs/import.md`). For each new data set: dials.import and mxi import on the same
   master, `mxeq compare-expt`, and what differs made right or recorded in
   `docs/import.md`. Untested: several modules, a moving detector, beam direction
   or polarisation from the file, materials but silicon.
@@ -517,6 +470,20 @@ history on 20 October: four closed, nine rewritten to what is now true.
     detector's first panel only (`docs/ui.md`).
 
 ## Infrastructure
+
+* **107.** **correctness -- mxi foreground on a `.rflx` predicts nothing.** It
+  takes the list's first experiment, which in mxi's own files is the sweep's
+  crystal-less one: `mxi foreground refined.rflx` says "0 reflections predicted".
+  Given the pair `mxi convert refined.rflx` writes, it works. It should take the
+  first lattice, or a chosen one. Found 23 December.
+* **108.** **tests -- two fail on `scripts/fetch-test-data.sh`'s ins10**, named
+  as the README names it, and so skip in the release builds unseen.
+  `test_anomalous.py` wants the same number of unique reflections with
+  `--anomalous` as without: 7175 and 7173 since a pair that disagrees is
+  rejected whole (1.3.4). `test_gpu_fit.py` wants `profile.failure` 8 wherever the
+  CPU says 4, 5 or 7: the device's path now gives 5 itself for 767 of the 768
+  wholly in a gap, and 8 for one. The tests to be brought up to date, and why
+  that one differs to be seen. Found 23 December.
 * **92.** **capability -- the Python suite on Windows.** Written for POSIX:
     shell stand-ins, chmod, /bin/sh, /tmp. The Windows workflow runs the C++
     suite and mxi.exe, and installs the wheel and runs it; the Python tests
@@ -634,7 +601,123 @@ history on 20 October: four closed, nine rewritten to what is now true.
     python/tests/test_ui_window.py python/tests/test_ui_viewer.py` -- the
     viewer's tests make their data with mxi, and without the build directory
     skip, every one, as on 7 November (`-rs` says why any is skipped).
+
+## Paused: the backstop
+
+The evidence, the prototypes and why it is paused: `docs/backstop.md`.
+
+* **52.** **correctness -- DIALS's inner shell a shade better in CC1/2 and
+  I/sigma**, on ferritin and before; `mxi find --subtract-background` made it
+  slightly worse there, the RMSDs slightly better. `mxeq unique` compares the two
+  scaled data sets one unique reflection at a time, splitting I/sigma into
+  intensity, multiplicity and per-observation sigma, and comparing the
+  observations' scatter, which CC1/2 follows. A suspect: overloads. mxi's
+  integrator did not then apply the trusted range (it does since 1.3.5), so the strongest reflections --
+  the inner shell's -- are integrated with saturated pixels and kept; DIALS
+  flags them overloaded, and the tool reports how many DIALS's table flags and
+  scaling used. Insulin's own inner shell has the lower CC1/2 of its first two
+  (0.983 against 0.997 over five shells).
+  On ferritin, DIALS against mxi (`mxeq unique`, ten shells): overall scales
+  18 per cent apart, which is arbitrary; scale removed, the observations
+  scatter about as much in each. Outside 2.2 A mxi's CC1/2 is the higher (1.46
+  to 1.51 A: 0.397 against 0.328), and DIALS's sigmas are some 2.3 times its
+  own scatter there (chi2/nu 0.19, mxi's 0.83 to 1.1), so its I/sigma reads low
+  -- if its stored variance is the one dials.merge uses. In the inner shell
+  DIALS's CC1/2 is the higher (0.9998 against 0.9992) and the two data sets'
+  merged intensities correlate at only 0.971, against 0.99 and more elsewhere:
+  a minority of the strongest reflections differ greatly. Neither table flags
+  overloads; but DIALS masks pixels over the trusted range and profile fits
+  around them, where mxi counts them at their capped value. The suspect, and
+  the fix: the trusted range applied in integration.
+  Not the trusted range after all: the inner shell's far-apart reflections are
+  the very lowest-resolution ones, near the beam. On ferritin their observations
+  pair across the beam: those on one side integrate well (backgrounds 4 to 57),
+  those on the other read 0 with no valid pixels (masked, and left out); but
+  some beside the beam, in the backstop's shadow, have valid pixels that see
+  almost nothing (backgrounds 0.28) and integrate to about zero -- fitted,
+  scaled, and dragging the merged mean down: (2,2,2) 144 against DIALS's 2812.
+  Reproduced here: insulin's (1,1,0) is measured once, in the shadow, and
+  scaled at -0.04. `mxeq observations` lists a reflection's observations.
+  And it is not only integration's. `mxeq observations` on the scaled table,
+(3,1,1): of the 27 observations outside the module gap, 13 at a scaled 934 to
+1078, 7 at 146 to 588, 5 at 23 to 99 -- all flagged outliers -- and two at 10.5
+and 10.7 kept, whose mean merged. Intensity over background is some 40 for
+every one: the shadow's edge attenuates signal and background alike, so a
+reflection's background against that expected at its radius is its
+transmission. Scaling's rejection, a 1/sigma^2-weighted mean of the others,
+sinks towards the attenuated, whose sigmas are small (item 53). `--d-max D`, in
+mxi integrate and mxi scale, leaves the reflections out to test it: on insulin,
+8 beyond 30 A, the inner shell's CC1/2 0.977 to 0.979. The plan is
+`docs/backstop.md`.
+  The background's dispersion, Graeme's metric, measured on ferritin: it does
+  not find the attenuation. (3,1,1)'s unharmed observations, in the flare, have
+  the highest (3.5 to 5.4); the attenuated lower (1.3 to 2.5) -- the shadow's
+  edge is wider than a box, so each attenuated box is a dimmed copy of an
+  unharmed one, and nothing inside it can tell. What can: a user's mask of the
+  backstop, `--d-max`, or in scaling the physics that attenuation only lowers
+  an intensity (`docs/backstop.md`, "What can, then").
+  **Paused, 5 October 2026** (`docs/backstop.md`, "Where it stands"): the cause
+  found and tools built to find and filter it, but on ferritin the filters
+  raised Rmerge slightly and DIALS's and mxi's data refined about the same
+  before any of it (mxi very slightly better, not significantly). No absolute
+  measure of processing quality yet decides it; none of the filters is a
+  default.
+* **53.** **correctness -- Scaling's outlier rejection outvoted by small
+  sigmas.** Each observation is compared with its group's mean weighted by
+  1/sigma^2, so a few observations with tiny sigmas -- shadowed by a backstop,
+  integrating to about nothing -- outweigh many consistent strong ones, which
+  are then rejected one by one: on ferritin's (3,1,1), 25 rejected, the 13 at
+  some 1000 among them, and two near 10 kept (item 52). Whatever makes small, wrong
+  observations triggers it. Wanted: a test the many consistent cannot lose to
+  the few -- a median's, or a weight that a near-zero observation's tiny
+  variance cannot make overwhelming. The plan is `docs/backstop.md`, part 2.
+  Prototyped in `mxeq attenuation`, attenuation judged from the equivalents and
+  the background together; paused with item 52.
+
 ## Closed
+
+* **4.** **Closed, 22 November (1.3.3): the background about one per cent high
+  at low resolution.** The cause was the foreground's shape, not a missing guard
+  ring. Integrating DIALS's own models of the 30 degree ins10_1 with DIALS's
+  profile model, mxi's foreground was 0.81 to 0.85 of DIALS's in pixels, the
+  tails it left out counted as background: 0.2 to 1 per cent high. With DIALS's
+  rule (`docs/integration.md`, "The foreground"), now the default, the
+  foreground is DIALS's for 99.5 per cent of reflections and the background
+  within 0.2 per cent. What was found on the way:
+  Measured on bare background (insulin's crystal turned 3 degrees): mean I
+  -0.5 to -1.0 per cent of the background under the foreground from 55 to 2.25
+  A, at 4 to 6 standard errors, nothing at high resolution. With no spot
+  there, not a spot's tails: a guard ring would not mend it. Likeliest the
+  background's curvature near the beam, which a constant model fitted around
+  the foreground cannot follow; a plane or a radial term to test it. DIALS's
+  default model is constant too.
+  Measured again (13 October 2026), and the low-resolution shape was the
+  test's: the crystal turned alone sat among the real crystal's spots, which
+  it could not mask. Turned and real integrated together, two lattices, the
+  real spots masked as in any run: the turned boxes meeting no real reflection
+  (13959) are -0.36 to -0.57 per cent at every resolution, +-0.15 to 0.24 --
+  not curvature, which would follow resolution -- and those whose foreground
+  holds part of a real spot +3 to +9, which had made the high shells positive.
+  Not the estimator: flat Poisson backgrounds through glm_background, 0.1 to 2
+  counts a pixel, 300 to 1000 pixels, within +0.17 per cent, nothing at
+  insulin's pixel counts. Partly the real spots' tails past their masked 3
+  sigma foregrounds -- thermal diffuse scattering among them, which every run
+  has: -0.58 per cent for the turned boxes nearest a real reflection, -0.28
+  +-0.12 for the farthest fifth. Some 0.3 per cent not yet explained. A
+  constant fraction of the background, so for a weak reflection -0.4 per cent
+  of I_bg under it: about -0.07 sigma at insulin's 300 counts.
+* **63.** **Closed, 22 November (1.3.3): sigma_m by the extended estimator, the
+  default.** It was a decision to make between basic, each image holding
+  foreground counted once and believed DIALS's default, and extended, each
+  weighted by its counts: 0.1284 and 0.0835 degrees on insulin, DIALS's 0.089.
+  Integrated with extended alone, insulin had merged worse (R merge 0.035 to
+  0.039), the box of 3 sigma losing 1.8 per cent of the counts; proposed was a
+  wider box. dxi's reproduction of DIALS settled it: DIALS's default is
+  extended, and its foreground runs through every image of the box, so nothing is
+  lost. With both changed the merging is as good or a shade better (item 3;
+  `docs/integration.md`, "The foreground, and sigma_m"). mxsim's simulations had
+  recommended extended too. sigma_b is not a discrepancy: it is the total angle
+  about s1, a per-axis width times root 2, as DIALS's.
 
 * **105.** **Closed, 21 December: the CPU's threshold a row at a time, the
     default.** `mxi find` decompresses each frame a bitshuffle block and
@@ -859,7 +942,8 @@ Closed in the review of 20 October, against the code and the history:
   slower, 19.7 to 30.0 s, its user time barely changed: waiting, perhaps sixteen
   threads defeating the drive's read-ahead. Reading through HDF5 was fast enough
   there, and a second path to keep was not worth it; removed (commits 0619381
-  and c7e1879, reverted).
+  and c7e1879, reverted). Done after all on 14 October, for 32 threads queued
+  behind the lock: `read_chunk`, `docs/integration.md`, "Time on long scans".
 * **41.** `mxi scale --threads`, measured: on the MacBook's 16M sweep with
   `--d-min-auto`, 5.3 s, then 2.9 once the thread pool, the error model's search
   and gathering were fixed (item 45). Byte-identical on any count.
@@ -894,73 +978,6 @@ Closed in the review of 20 October, against the code and the history:
   profile.failure, and `mxeq failures` bins them. Not the cause, tried here:
   sigma_m or sigma_b forced small on insulin, the device's path, phi wrapping,
   empty scan blocks in one pass.
-* **52.** **correctness -- DIALS's inner shell a shade better in CC1/2 and
-  I/sigma**, on ferritin and before; `mxi find --subtract-background` made it
-  slightly worse there, the RMSDs slightly better. `mxeq unique` compares the two
-  scaled data sets one unique reflection at a time, splitting I/sigma into
-  intensity, multiplicity and per-observation sigma, and comparing the
-  observations' scatter, which CC1/2 follows. A suspect: overloads. mxi's
-  integrator does not apply the trusted range, so the strongest reflections --
-  the inner shell's -- are integrated with saturated pixels and kept; DIALS
-  flags them overloaded, and the tool reports how many DIALS's table flags and
-  scaling used. Insulin's own inner shell has the lower CC1/2 of its first two
-  (0.983 against 0.997 over five shells).
-  On ferritin, DIALS against mxi (`mxeq unique`, ten shells): overall scales
-  18 per cent apart, which is arbitrary; scale removed, the observations
-  scatter about as much in each. Outside 2.2 A mxi's CC1/2 is the higher (1.46
-  to 1.51 A: 0.397 against 0.328), and DIALS's sigmas are some 2.3 times its
-  own scatter there (chi2/nu 0.19, mxi's 0.83 to 1.1), so its I/sigma reads low
-  -- if its stored variance is the one dials.merge uses. In the inner shell
-  DIALS's CC1/2 is the higher (0.9998 against 0.9992) and the two data sets'
-  merged intensities correlate at only 0.971, against 0.99 and more elsewhere:
-  a minority of the strongest reflections differ greatly. Neither table flags
-  overloads; but DIALS masks pixels over the trusted range and profile fits
-  around them, where mxi counts them at their capped value. The suspect, and
-  the fix: the trusted range applied in integration.
-  Not the trusted range after all: the inner shell's far-apart reflections are
-  the very lowest-resolution ones, near the beam. On ferritin their observations
-  pair across the beam: those on one side integrate well (backgrounds 4 to 57),
-  those on the other read 0 with no valid pixels (masked, and left out); but
-  some beside the beam, in the backstop's shadow, have valid pixels that see
-  almost nothing (backgrounds 0.28) and integrate to about zero -- fitted,
-  scaled, and dragging the merged mean down: (2,2,2) 144 against DIALS's 2812.
-  Reproduced here: insulin's (1,1,0) is measured once, in the shadow, and
-  scaled at -0.04. `mxeq observations` lists a reflection's observations.
-  And it is not only integration's. `mxeq observations` on the scaled table,
-(3,1,1): of the 27 observations outside the module gap, 13 at a scaled 934 to
-1078, 7 at 146 to 588, 5 at 23 to 99 -- all flagged outliers -- and two at 10.5
-and 10.7 kept, whose mean merged. Intensity over background is some 40 for
-every one: the shadow's edge attenuates signal and background alike, so a
-reflection's background against that expected at its radius is its
-transmission. Scaling's rejection, a 1/sigma^2-weighted mean of the others,
-sinks towards the attenuated, whose sigmas are small (item 53). `--d-max D`, in
-mxi integrate and mxi scale, leaves the reflections out to test it: on insulin,
-8 beyond 30 A, the inner shell's CC1/2 0.977 to 0.979. The plan is
-`docs/backstop.md`.
-  The background's dispersion, Graeme's metric, measured on ferritin: it does
-  not find the attenuation. (3,1,1)'s unharmed observations, in the flare, have
-  the highest (3.5 to 5.4); the attenuated lower (1.3 to 2.5) -- the shadow's
-  edge is wider than a box, so each attenuated box is a dimmed copy of an
-  unharmed one, and nothing inside it can tell. What can: a user's mask of the
-  backstop, `--d-max`, or in scaling the physics that attenuation only lowers
-  an intensity (`docs/backstop.md`, "What can, then").
-  **Paused, 5 October 2026** (`docs/backstop.md`, "Where it stands"): the cause
-  found and tools built to find and filter it, but on ferritin the filters
-  raised Rmerge slightly and DIALS's and mxi's data refined about the same
-  before any of it (mxi very slightly better, not significantly). No absolute
-  measure of processing quality yet decides it; none of the filters is a
-  default.
-* **53.** **correctness -- Scaling's outlier rejection outvoted by small
-  sigmas.** Each observation is compared with its group's mean weighted by
-  1/sigma^2, so a few observations with tiny sigmas -- shadowed by a backstop,
-  integrating to about nothing -- outweigh many consistent strong ones, which
-  are then rejected one by one: on ferritin's (3,1,1), 25 rejected, the 13 at
-  some 1000 among them, and two near 10 kept (item 52). Whatever makes small, wrong
-  observations triggers it. Wanted: a test the many consistent cannot lose to
-  the few -- a median's, or a weight that a near-zero observation's tiny
-  variance cannot make overwhelming. The plan is `docs/backstop.md`, part 2.
-  Prototyped in `mxeq attenuation`, attenuation judged from the equivalents and
-  the background together; paused with item 52.
 * **23.** A resolution estimate: dials.estimate_resolution's tanh fit through
   CC half, at 0.3, and its significance limit, with the "Suggested" column.
   `docs/scaling.md`.
