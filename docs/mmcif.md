@@ -75,8 +75,9 @@ writing streamed, the loops not held twice.
 1. **Unmerged**: the unmerged data section -- observations, scans, cells,
    symmetry, wavelengths, rejected observations -- the statistics, Wilson B,
    software.
-2. **Merged**: the merged data section beside it, intensities. Amplitudes
-   (French and Wilson) not here: mxi has none yet.
+2. **Merged**: the merged data section beside it, intensities; and amplitudes,
+   which mxi has since 1.3.4 (`mxi merge`, French and Wilson; none when this was
+   planned).
 3. **The beamline's metadata**: when Graeme decides (above).
 
 ## How it will be judged

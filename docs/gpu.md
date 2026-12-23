@@ -10,9 +10,9 @@ spot finder's GPU threshold, written and running on Metal and CUDA, is in
 `docs/spots.md`. A discrete card is fed over PCIe, where Apple's shares the
 CPU's memory: what that costs, on a Ryzen with an RTX 4060, is in "A card on
 PCIe" near the end. The spot finder's threshold a row at a time on the
-device, and the chunk decompressed there, for CUDA and Metal, written and
-verified but not yet run on a GPU: "The threshold a row at a time on the
-device", last. Within each
+device, the default of `mxi find --gpu` on CUDA and Metal since 22 December, and
+the chunk decompressed there, measured and left as a bench: "The threshold a row
+at a time on the device", last. Within each
 part the sections are as they were written: a
 later one can overturn an earlier one, and says so.
 
@@ -1000,10 +1000,12 @@ cost it (item 35). The kernels, 8.9 ms a frame, sum every window pixel by
 pixel: 49 loads a pixel for stage 0, 25 for stage 1, 121 for stage 2. And the
 frame crosses eight PCIe lanes decompressed, 36 MB in 3.2 ms. The CPU's answer
 to both was to stream: windows as running sums, a frame never whole. These are
-the same two ideas on the device, for CUDA and for Metal. Neither is yet run
-on a GPU; both are written, verified bit for bit on the CPU, and the CUDA
-built with nvcc 12.0 for sm_89, the 4060's. Metal, the easier to test, is
-first to run: "On Metal", below.
+the same two ideas on the device, for CUDA and for Metal, first verified bit for
+bit on the CPU, then measured on both on 22 December: the walk is the default,
+2.1 times the three kernels' speed on the Ryzen's 4060 and 2.4 on the M4 Max;
+decoding on the device did not beat the CPU's threads on either, and is not
+used. The parts below are in the order they were written: the guesses first,
+"Measured on the M4 Max" and "On CUDA" what came of them.
 
 **The walk** (`src/dext_walk.hh`; `--gpu`'s default now, `--gpu
 --whole-frame` for the three kernels). One block a vertical
@@ -1147,7 +1149,8 @@ the M4 Max the GPU is better spent on the threshold alone, and the frame
 stays the CPU's to decompress. The decoder stays as a bench
 (`bench_bslz4_gpu`), not called by `mxi find`: on CUDA the question is
 different -- the 4060's 36 MB upload over eight PCIe lanes, 3.2 ms a frame,
-against a 2.8 MB chunk -- and is still to be measured there.
+against a 2.8 MB chunk -- and measured since, "On CUDA", below: a near tie,
+not used either.
 
 **What to run on the M4 Max**, each against the last:
 

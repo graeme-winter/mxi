@@ -106,7 +106,7 @@ observations that agree better; the same scatter with a smaller sigma is the
 error model -- and scatter over each reflection's mean intensity, in which a
 difference of overall scale between the two cancels. Each data set's own CC1/2, I/sigma, multiplicity and chi2/nu over
 the reflections both have are given, and how many observations its table flags
-overloaded -- DIALS does, mxi does not apply the trusted range. Intensities are
+overloaded, as DIALS does and mxi has since 1.3.5. Intensities are
 what merging uses, `intensity.scale.value` over `inverse_scale_factor`; the
 second data set is reindexed by whichever lattice operator makes the two agree
 best. `--csv` writes every matched reflection.
@@ -193,6 +193,15 @@ correlation, mxi's reason for not fitting, the background's dispersion and,
 after `mxeq background-model`, its z and expected value, LP, partiality, the
 flags, and for a scaled table the scale factor and scaled intensity. Columns a table does not
 have are left out, so DIALS's tables list too.
+
+## Where spots lie about their lattice points
+
+`mxeq lattice-map indexed.rflx -o map.html` places each indexed spot about its
+lattice point, in reciprocal space: along the crystal's axes, and in each
+reflection's own frame, radially, along the rotation and across -- robust
+widths, the fraction beyond three widths, histograms and trends with
+resolution. A measure of indexing's quality, for data whose first lattice is a
+good solution; with `-o`, a page of them drawn.
 
 ## Where profile fitting fails
 
@@ -335,7 +344,8 @@ the finding.
 pip install -e .
 ```
 
-Dependencies are numpy, scipy, msgpack and gemmi. Notably **not** cctbx or
+Dependencies are numpy, scipy, msgpack and gemmi, with h5py and hdf5plugin for
+`.rflx` and matplotlib for the plots. Notably **not** cctbx or
 DIALS: `.refl` is msgpack and `.expt` is JSON, and both are read directly, so
 the checks run in a container with no crystallographic software in it at all.
 

@@ -1,7 +1,7 @@
 # Reviewing this code: a guide for DIALS developers
 
 STATUS: written 30 September 2026 for external review, brought up to date 12
-October, 6 November and 13 November 2026. It says what this is,
+October, 6 November, 13 November and 23 December 2026. It says what this is,
 how to build and run it on your own data, where the code for each step lives,
 what follows DIALS and where it departs from it, and how correctness has been
 established. Every claim points at the document with the evidence;
@@ -16,9 +16,9 @@ one crystal** (`docs/multi-sweep.md`), **or several crystals in one beam**
 finder's threshold and the profile fitting also on the GPU (Metal and CUDA):
 
     mxi import -> mxi find -> mxi index -> mxi refine -> mxi integrate
-               -> mxi symmetry -> mxi scale -> mxi export
+               -> mxi symmetry -> mxi scale -> mxi export, mxi merge
 
-`mxi process` runs them in turn (`docs/process.md`); `mxi-ui` is an interface
+`mxi process` runs them in turn, to the unmerged MTZ (`docs/process.md`); `mxi-ui` is an interface
 to them, their results and the images (`docs/ui.md`); `mxi correlation`
 sorts many crystals into clusters (`docs/correlation.md`), and `mxi triage`
 says what scaled data say of twinning (`docs/triage.md`).
@@ -33,7 +33,8 @@ DIALS, dxtbx nor cctbx. Where it follows a DIALS algorithm the DIALS source was
 read for it, and the file says which.
 
 Its dependencies: HDF5, with bitshuffle and LZ4 vendored for the Eiger's
-compression; gemmi for space groups (MPL 2.0, a submodule, unmodified); FFTW
+compression; gemmi for space groups (MPL 2.0, a submodule, unmodified);
+mimalloc on Linux (MIT, a submodule); FFTW
 optionally for indexing's transform (GPL, off by default -- the default build
 uses a built-in radix-2); CUDA or Metal optionally for the spot finder and the
 profile fitting. `mxi-view` and `mxi-ui` are Python, needing tkinter, numpy,
@@ -47,13 +48,12 @@ h5py and hdf5plugin, and matplotlib for the plots. The package is BSD
 that caused bugs, and what not to do again. It is worth reading for the same
 reason a DIALS developer's notes would be.
 
-Its size on 13 November 2026, excluding third-party code: the library 35614
-lines in `src/`, spot finding among it; 26 commands in 14817 lines in `apps/`;
-C++ tests 19295 lines; in Python, the comparison and regression tools,
-`mxeq`, 11520 lines, the interface, `mxi_ui`, 3825, with 12569 lines of tests;
-some 15300 lines of documents. 692 commits over two months, the latest
-release 1.3.0, the first with Windows; `RELEASE_NOTES.md` says what each
-release changed. Small molecules are in scope: `mxi symmetry
+Its size on 23 December 2026, excluding third-party code: the library 41300
+lines in `src/`, spot finding among it; 28 commands in 16700 lines in `apps/`;
+C++ tests 22100 lines; in Python, the comparison and regression tools,
+`mxeq`, 12500 lines, the interface, `mxi_ui`, 3900, with 14000 lines of tests;
+some 17500 lines of documents. 805 commits over three and a half months, the
+latest release 1.3.6; `RELEASE_NOTES.md` says what each release changed. Small molecules are in scope: `mxi symmetry
 --small-molecule` considers every space group, centrosymmetric ones among
 them (`docs/symmetry.md`).
 `docs/algorithms.md` lists each stage's methods and their sources.
@@ -73,8 +73,8 @@ bitshuffle-LZ4 (`docs/rflx.md`).
 ```sh
 git clone --recursive <this repository> && cd mxi
 cmake -S . -B build && cmake --build build -j
-(cd build && ctest)              # the ctest suites, the spot finder's among them
-build/mxi_tests                  # 389 unit tests
+(cd build && ctest)              # every C++ test: mxi_tests, and the log mirror's
+build/mxi_tests                  # 440 unit tests
 build/mxi_tests parallel         # only those whose name contains 'parallel'
 ```
 
@@ -97,6 +97,7 @@ mxi integrate refined.rflx        # integrated.rflx; --gpu: fitting on the GPU, 
 mxi symmetry  integrated.rflx     # symmetrized.rflx
 mxi scale     symmetrized.rflx    # scaled.rflx
 mxi export    scaled.rflx         # scaled.mtz, unmerged
+mxi merge     scaled.rflx         # merged.mtz, with amplitudes and FreeR flags
 ```
 
 Beside a DIALS run of the same data, `mxeq` (in `python/`) compares the two at
@@ -117,18 +118,18 @@ takes 36.6 s of wall time and 3m42 of CPU (30 September 2026).
 | step | library, in `src/` | program | reference document |
 |---|---|---|---|
 | import | `nxmx_import` (the NXmx geometry, its transformation chains) | `mxi import` | `docs/import.md` |
-| the images | `nxmx_reader` (frames, the detector's pixel mask), `decompress`, `hdf5_handle`, `experiment_images`; `untrusted` (regions marked untrusted, joined to the pixel mask) | `mxi-view` (mxi-ui's viewer: the images, summed where asked, the spots, and the regions drawn), `mxi untrusted` (list, set, clear), `mxi max` (a maximum projection) | `docs/mask.md` |
-| spot finding | `dext` (the threshold on the CPU), `dext_metal.cc` and `.metal`, `dext_cuda.cu`, `dext_gpu`, `signal_order`, `spots`, `spot_table` | `mxi find` | `docs/spots.md` |
+| the images | `nxmx_reader` (frames, the detector's pixel mask), `decompress`, `hdf5_handle`, `experiment_images`; `untrusted` (regions marked untrusted, joined to the pixel mask) | `mxi-view` (mxi-ui's viewer: the images, summed where asked, the spots, and the regions drawn), `mxi untrusted` (list, set, clear, hot pixels), `mxi max` (the largest count) | `docs/mask.md` |
+| spot finding | `dext_stream` and `decompress_rows` (the threshold on the CPU, a row at a time), `dext` (the reference, a whole frame), `dext_walk` (a row at a time on a GPU), `dext_metal.cc` and `.metal`, `dext_cuda.cu`, `dext_gpu`, `signal_order`, `spots`, `spot_table` | `mxi find` | `docs/spots.md` |
 | geometry | `geometry` (the models, the sample offset), `predict`, `derivatives`, `linalg` | | `docs/conventions.md` |
-| indexing | `index` (3D FFT, the real-space grid search, a known cell), `fft`, `fft_fftw` | `mxi index` | `docs/algorithms.md`; `CLAUDE.md`, indexing |
-| refinement | `refine` (static and scan-varying, the crystal tie, the sample offset) | `mxi refine` | `docs/algorithms.md`; `docs/multi-sweep.md` |
+| indexing | `index` (3D FFT, the real-space grid search, a known cell), `beam_search`, `fft`, `fft_fftw` | `mxi index`, `mxi search-beam` | `docs/algorithms.md`; `docs/search_beam.md`; `CLAUDE.md`, indexing |
+| refinement | `refine` (static and scan-varying, the crystal tie, the sample offset), `cell_constraint` (the cell in its space group) | `mxi refine` | `docs/algorithms.md`; `docs/symmetry.md`; `docs/multi-sweep.md` |
 | integration | `integrate` (summation), `background`, `shoebox`, `mask`, `profile_model`, `profile_grid`, `reference` (profiles and fitting), `postrefine`; on a GPU `fit_batch`, `fit_cuda.cu`, `fit_metal.metal`, `fit_device_*`, `cuda_device.cu`, `metal_device` | `mxi integrate` | `docs/integration.md`; `docs/gpu.md` |
 | symmetry | `symmetry` (space groups, settings, via gemmi), `laue`, `cosym` | `mxi symmetry` | `docs/symmetry.md` |
 | scaling | `scale`, `scale_model`, `resolution`, `two_theta` | `mxi scale` | `docs/scaling.md` |
 | many crystals | `correlation`, `combine`, `summary_cut` (a cluster's own history) | `mxi correlation`, `mxi combine`, `mxi split` | `docs/correlation.md`, `docs/multi-sweep.md` |
 | the data's quality | `triage` (twinning, as xtriage), `verify` (how much of each lattice's prediction was seen) | `mxi triage`, `mxi verify` | `docs/triage.md` |
-| the whole sequence | `self_path` (this program's own path, to run its commands) | `mxi process` | `docs/process.md` |
-| output | `rflx`, `refl` (msgpack by hand), `expt`, `views` | `mxi export`, `mxi convert`, `mxi show`, `mxi report` | `docs/export.md`, `docs/rflx.md` |
+| the whole sequence | in `apps/mxi_process.cc`, each step called in turn | `mxi process` | `docs/process.md` |
+| output | `rflx`, `refl` (msgpack by hand), `expt`, `views`, `merge` | `mxi export`, `mxi merge`, `mxi convert`, `mxi show`, `mxi report` | `docs/export.md`, `docs/merge.md`, `docs/rflx.md` |
 | plumbing | `json`, `args`, `summary`, `processing`, `parallel` | | |
 
 Library files are `src/<name>.hh` and `.cc`. There is one program, `mxi`, and
@@ -174,10 +175,11 @@ document named. Where two were compared on the same data the numbers are
 given.
 
 **Spot finding** is the extended dispersion threshold, DIALS' default, three
-windows of 7 x 7, 5 x 5 and 11 x 11. On a 300 image insulin sweep every
+windows of 7 x 7, 5 x 5 and 11 x 11, the frame decompressed and thresholded a
+row at a time and never held whole. On a 300 image insulin sweep every
 filtering count matches `dials.find_spots` exactly; CUDA and Metal agree with
-each other exactly on 3600 frames. Departures (`docs/spots.md`, "Where this will
-not match dials.find_spots"): the dispersion test in single precision where
+each other exactly on 3600 frames. Departures (`docs/spots.md`, "Against
+dials.find_spots"): the dispersion test in single precision where
 DIALS uses double, so a spot at the threshold can fall either side. The
 detector's own pixel mask is read, as dials.import reads it, since October
 2026: until then only the sentinel values in the data were, and a defective
@@ -226,7 +228,9 @@ local, and they are not the same model. Each control point is tied weakly to
 the static crystal (`--crystal-restraint`), `--interval` spaces them, and the
 scan-varying pass starts from the static pass's reflections, its outliers
 kept out -- re-admitted, they had let a small molecule's cell wander within a
-sweep (`docs/algorithms.md`). Every sweep is refined on its own by default,
+sweep (`docs/algorithms.md`). A crystal given a space group, by `mxi index
+--space-group` or by `mxi symmetry`, is refined with its cell constrained to it
+(`docs/symmetry.md`, "Refinement in the group"); one in P 1 is not. Every sweep is refined on its own by default,
 even several of one crystal; `--joint` for one fit. A file carries samples at image
 boundaries, N + 1 of them, and those are interpolated linearly as DIALS does;
 three bugs came from mixing the two up (`CLAUDE.md`, "Scan points are
@@ -344,18 +348,16 @@ crystals -- indexed apart, brought to one setting by cosym, sorted by
 `mxi correlation`, joined and parted by `mxi combine` and `mxi split`; beyond
 it (`docs/outstanding.md` has the numbered list):
 
-* Free-set validation of scaling; the cell
-  constrained to the lattice's symmetry in refinement (`mxi scale`'s cell from
-  two-theta is constrained, with e.s.d.s); cosym for many small partial data
-  sets.
-* Reports and merged output: an HTML report, merged MTZ and mmCIF are not
-  written; `mxi export` writes the unmerged MTZ, which AIMLESS reads
-  (`docs/export.md`), and `dials.merge` takes the scaled table.
-* **Known biases in integration** (`docs/outstanding.md`, items 1 to 4):
+* Free-set validation of scaling (item 22); refinement in the lattice's
+  symmetry without being told it, as dials.refine_bravais_settings chooses it
+  (item 14); cosym for many small partial data sets (item 59).
+* mmCIF, merged or unmerged (`docs/mmcif.md`, item 28), and SHELX's HKLF 4
+  (item 91): `mxi export` and `mxi merge` write MTZ.
+* **Known biases in integration** (`docs/outstanding.md`, items 1, 2 and 104):
   reflections cut by a gap, high by a few per cent where a third is lost; a
-  few partials at a scan's ends high on insulin (not sigma_m: narrower merged
-  worse); the background half to one per cent high at low resolution, on bare
-  background, likeliest its curvature near the beam.
+  few partials at a scan's ends high on insulin; the strongest spots more
+  peaked than their reference profiles, so that a fit around an overloaded
+  core reads low (such reflections are left out of scaling).
 * **The backstop** (`docs/backstop.md`, items 52 and 53): observations its
   shadow attenuates integrate low, and scaling's outlier rejection keeps them
   over the unharmed, so the lowest-resolution reflections merge too low.
@@ -405,10 +407,13 @@ that depends on strength and orientation.
   one quantity allow for that rather than ask for bytes.
 * **Tests that are shown to fail.** A new test is run against the bug it guards
   -- the fix taken out, or the bug put back -- before it is trusted; the commit
-  messages record it. 297 C++ unit tests, 10 ctest suites, 230-odd Python tests,
-  and end-to-end tests on real images that run when the data are named.
+  messages record it. 440 C++ unit tests, some 1100 Python tests, and among
+  those end-to-end tests on real images that run when the data are named
+  (`README.md`, "Tests"; `scripts/fetch-test-data.sh` fetches some).
 * **The documents are tested too**: `python/tests/test_documents.py` fails on any
-  path or program a document names that does not exist.
+  path or program a document names that does not exist, and
+  `python/tests/test_document_commands.py` on any option a command shown does
+  not take.
 * **Each commit says what was found and how it was checked**, so `git log` is the
   lab notebook; `docs/integration_history.md` keeps one for integration,
   conclusions later overturned included.

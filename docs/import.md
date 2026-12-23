@@ -1,6 +1,7 @@
 # mxi import
 
-STATUS: first version, 2 October 2026; several masters, 5 October. Right on
+STATUS: first version, 2 October 2026; several masters, 5 October; the exposure
+time and vectors as dxtbx takes them, later that month. Right on
 masters from two writers -- DECTRIS's for insulin (the 4M cut of ins10_1),
 redhorn-archive's for thaumatin (thau_1_3) -- its goniometer, axes, sensor, mu,
 trusted range and scan identical to dials.import's on insulin. To be made right on the population of

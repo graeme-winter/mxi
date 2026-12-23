@@ -48,14 +48,16 @@ one implementation of them.
 | `src/image_series.hh` | `Series`, `Reader`, `Frame`: what the tool reads, above HDF5 |
 | `src/nxmx_reader.cc` | VDS unpacking and `H5Dread_chunk`; the only file including hdf5.h |
 | `src/decompress.{hh,cc}` | bslz4, lz4 and uncompressed chunks, via bitshuffle |
-| `src/decompress_rows.{hh,cc}` | The same a row at a time, a block decoded at once (`--stream`) |
-| `src/dext.{hh,cc}` | Extended dispersion threshold, CPU. **Given code** |
-| `src/dext_stream.{hh,cc}` | The same row by row over rings of rows, dext()'s answer exactly (`--stream`) |
+| `src/decompress_rows.{hh,cc}` | The same a row at a time, a block decoded at once: the default |
+| `src/dext.{hh,cc}` | Extended dispersion threshold, CPU, a whole frame: the reference (`--whole-frame`). **Given code** |
+| `src/dext_stream.{hh,cc}` | The same row by row over rings of rows, dext()'s answer exactly: the default |
+| `src/dext_walk.hh` | The same a row at a time on a device, its phases runnable on the CPU: `--gpu`'s default |
+| `src/bslz4_device.hh` | A chunk decoded on a device: `bench_bslz4_gpu` only, not `mxi find` |
 | `src/dext_gpu.hh` | The device interface. One header, two implementations, one linked |
 | `src/dext_gpu.cc` | The backend-agnostic half: window choice, profiling, splits |
 | `src/dext_gpu_internal.hh` | What a backend calls into that, and a caller does not |
-| `src/dext_cuda.cu` | The same on CUDA, typed from dext.hh's traits |
-| `src/dext_metal.{cc,metal}` | The same on Apple silicon, 16-bit only, via metal-cpp |
+| `src/dext_cuda.cu` | The kernels on CUDA, typed from dext.hh's traits |
+| `src/dext_metal.{cc,metal}` | The kernels on Apple silicon, 16-bit only, via metal-cpp |
 | `src/signal_pixel.hh` | What the threshold emits: 16 bytes a surviving pixel |
 | `src/signal_order.{hh,cc}` | Signal pixels into index order, O(n). Host, shared |
 | `src/spots.{hh,cc}` | Six-connected grouping in 3D, DIALS's centroids, streaming |
@@ -220,7 +222,8 @@ could.
 * **Both backends have all four window kernels**, chosen at run time by
   `MXI_GPU_STAGE0` and `MXI_GPU_STAGE2`, and the two devices do not
   agree about `stage0` -- which is why it is a run-time choice and not a decision
-  in the source. The table is in the README. The *default* for each stage is
+  in the source. The table is in `docs/spots.md`; since the walk became the
+  default, all this is `--gpu --whole-frame`'s. The *default* for each stage is
   asked of the backend, through `internal::default_stage0_window()`, because the
   answer is a property of the device: `tile` for both stages on Metal, `direct`
   then `tile` on CUDA. Everything else about the choice -- the environment
@@ -268,7 +271,7 @@ could.
   swept over a degree or two and lands on several frames; grouped per frame it is
   three or four spots with three or four centroids and nothing downstream can
   reassemble them. `--2d` is for stills, and is what
-  `spotfinder.force_2d=True` means in DIALS. `tests/regression.sh` checks that
+  `spotfinder.force_2d=True` means in DIALS. `tests/spots/regression.sh` checks that
   `--2d` gives exactly three times as many spots on a fixture whose reflections
   span three frames each -- which is the check that would catch the 3D grouping
   quietly degrading, since a degraded run still writes a plausible file.
@@ -336,8 +339,9 @@ could.
 
 * **HDF5 is not thread-safe unless it was built that way**, and vcpkg's default
   port is not. The library keeps global state, so per-thread file handles do not
-  help: two threads inside it at once crash. Every HDF5 call in `nxmx.cc`,
-  including the closes in `Handle`, is taken under one recursive mutex. Do not
+  help: two threads inside it at once crash. Every HDF5 call in
+  `src/nxmx_reader.cc`, including the closes in `Handle`, is taken under one
+  recursive mutex. Do not
   remove it on the grounds that each thread has its own handle. Nothing is lost:
   a thread-safe build takes a single global lock across its whole public API, so
   reads were already serialised there, and decompression and the threshold --
@@ -347,7 +351,7 @@ could.
   no preprocessor macro distinguishes them and `H5_VERSION_GE` is a guess --
   vcpkg ships 2.0, the distributions mostly do not. A compile probe in
   `CMakeLists.txt` defines `MXI_H5DREAD_CHUNK_TAKES_SIZE`, and
-  `read_chunk` in `nxmx.cc` has both calls.
+  `hdf5_read_chunk` in `src/nxmx_reader.cc` has both calls.
 * **`-x` unpacks the VDS rather than trusting a layout.** The mapping names its
   own source files, datasets and offsets, and the source datasets state their own
   chunk shape, type size and filters. Do not hardcode `prefix_NNNN.h5`, 1000
@@ -355,11 +359,15 @@ could.
 * An unallocated chunk is a frame the writer never received: `read` returns false
   and it is counted, not thresholded. Reading it normally would give a frame of
   fill value, which looks like saturated pixels.
-* **Reading via `pread` at the chunk addresses was tried in redhorn and reverted,
-  and it was never needed.** It was aimed at a bottleneck that did not exist, and
-  on real files the addresses from `H5Dget_chunk_info_by_coord` did not land where
-  the bytes were. Do not retry it without a measurement that says HDF5 reads are
-  the problem.
+* **Chunks are read by `pread`, outside HDF5's lock**, since 14 October:
+  `read_chunk` in `src/nxmx_reader.cc` asks HDF5 where a chunk is
+  (`H5Dget_chunk_info_by_coord`), counted from the end of the file's user block,
+  and reads it itself; `H5Dread_chunk` where that is not sound, or with
+  `MXI_READ_CHUNK=hdf5`. It had been tried in redhorn and reverted, aimed at a
+  bottleneck that did not exist there; what brought it back was a measurement,
+  32 threads queued behind the lock (`docs/integration.md`, "Time on long
+  scans"). `python/tests/test_read_chunk.py` holds the two ways to the same
+  spots.
 * The filter header is 12 bytes and counts **bytes**; bitshuffle counts
   **elements**. `decompress.cc` converts, and checks the header's uncompressed
   size against the frame it is supposed to be -- which is the cheapest possible
@@ -380,7 +388,7 @@ could.
   `Reader::read` fills one by pointer, which also lets a worker keep one Frame
   and its capacity for a whole run.
 * **The `Series` / `Reader` split is what keeps `hdf5.h` out of
-  `find_spots.cc`.** It has one implementation and it is not speculative
+  `apps/mxi_find.cc`.** It has one implementation and it is not speculative
   generality: it is information hiding, and `Reader` is per thread because the
   library cannot be entered twice at once.
 * **The frame buffer comes from `gpu::host_alloc` when a device is in use.** On
@@ -393,7 +401,7 @@ could.
 * **Every dispatched key must be accounted for**, whatever became of it: the
   chunk barrier waits on a count, and a worker that returns early without
   balancing it hangs the run. That is what `Chunk::abandon` and the `Leaving`
-  guard in `find_spots.cc` are for.
+  guard in `apps/mxi_find.cc` are for.
 
 ## Failure modes
 
@@ -407,7 +415,7 @@ failure.** Every return code in the tree is of the second kind:
 * `Queue::pop` returning false means closed and drained.
 * `dext` and `gpu::find` return -1 for a rejected argument and -2 for a frame
   denser than the packed list can hold. That is the given interface, and
-  `find_spots.cc` turns both into exceptions at the boundary.
+  `apps/mxi_find.cc` turns both into exceptions at the boundary.
 
 So a `bool` or a `-1` in this tree is a statement about the domain. If a new one
 is an error in disguise, throw instead.
@@ -426,7 +434,7 @@ is an error in disguise, throw instead.
   `tests/spots/test_expt.cc` checks it, because getting it the wrong way round on a
   square detector is invisible.
 * **Fixed-width and size types are `std::`-qualified**, everywhere. The one
-  exception is `nxmx.cc`, where bare `size_t` sits in the signature of an HDF5
+  exception is `src/nxmx_reader.cc`, where bare `size_t` sits in the signature of an HDF5
   callback and in arguments passed straight to the C API: the types are HDF5's
   there, and writing them its way keeps the call sites checkable against the
   headers.
@@ -442,8 +450,8 @@ is not a matter of taste: unformatted code makes every later diff noisier than i
 needs to be.
 
 ```sh
-clang-format -i src/*.cc src/*.hh tests/*.cc tests/*.hh
-black tests/*.py
+clang-format -i src/*.cc src/*.hh tests/spots/*.cc tests/spots/*.hh
+black python
 ```
 
 clang-format uses its own defaults, pinned as `BasedOnStyle: LLVM` in
@@ -455,29 +463,21 @@ something else. black is used with its defaults. `clang-format --dry-run
 
 Worth knowing before trusting any of it:
 
-* **The Metal backend has never been compiled**, on any machine. It is a
-  transcription of working kernels. The likeliest first failures are the
-  attribute list on `dext_stage2_u16` and the `static_assert` on
-  `sizeof(SignalPixel)` in MSL. **Run `dext_gpu` before believing any
-  number this backend produces.**
-* **`stage0_tile` and `stage2_direct` in `dext_cuda.cu` have never been
-  compiled**, let alone run, and neither has the 32-bit instantiation. What to
-  expect from the last: a 28 KB shared tile in `stage2` capping occupancy, the
-  dispersion test in double at 1/32 rate on consumer cards, and the
-  `0xfffffffe` sentinel exercised for the first time.
-* **The output has never been through `dials.index`, and nothing here has seen
-  real diffraction.** `tests/regression.sh` takes planted reflections from HDF5
-  through to a table and recovers every centroid to better than a pixel, which
-  tests the conventions and the arithmetic and is not the same claim.
-* **The reflection table format was written from the DIALS source, not from a
-  file DIALS wrote.** The two have never met.
-* The CUDA numbers in the README come from one workstation card, where `stage0`
-  tile against direct is a 2% difference -- close enough to the noise that a
-  different card could rank them the other way.
-* **16 workers gave only 1.3x one worker on CUDA**, at 106 frame/s aggregate.
-  That is not PCIe: 106 frames a second is 3.9 GB/s against a link that delivers
-  13. So the kernels saturate the card at one worker already, and `-j` above
-  about 2 buys little on the device even though it still helps the read and the
-  decompression.
-* The threshold has been run over real detector geometry (400 frames at
-  4362 x 4148) but on synthetic frames: sparse planted pixels, not diffraction.
+* **`stage2_direct` in `src/dext_cuda.cu`, and the three kernels' 32-bit
+  instantiation, have not run on real data** (`docs/outstanding.md`, item 34).
+  What to expect from the last: a 28 KB shared tile in `stage2` capping
+  occupancy, the dispersion test in double at 1/32 rate on consumer cards, and
+  the `0xfffffffe` sentinel.
+* **A machine with a device new to mxi**: run `ctest -R dext_gpu` before
+  believing any number it gives.
+* The CUDA numbers in `docs/spots.md` come from a workstation's card and an RTX 4060, where `stage0`
+  tile against direct is a 2% difference on the first -- close enough to
+  the noise that a different card could rank them the other way.
+* With the three kernels, **16 workers gave only 1.3x one worker on CUDA**, at
+  106 frames a second: the kernels saturated the card. With the walk it is the
+  CPU's decompression that limits (`docs/gpu.md`, "On CUDA").
+
+Proven since these notes were begun, and no longer to be wondered at: the Metal
+backend compiles, runs and agrees with CUDA exactly; the output indexes, refines
+and integrates, and matches `dials.find_spots`' counts on insulin; and the table's format is held to a file DIALS wrote
+(`docs/spots.md`, "Status"; `python/CLAUDE.md`, "Format").

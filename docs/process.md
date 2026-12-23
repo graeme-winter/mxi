@@ -51,6 +51,9 @@ flowchart LR
     group(["--space-group"]) -.-> scale
     group -.->|"with --cell: --space-group"| index
     dmin(["--d-min-auto"]) -.-> scale
+    anom(["--anomalous"]) -.-> scale
+    small(["--small-molecule"]) -.-> symmetry
+    memory(["--one-pass, --max-memory"]) -.-> integrate
 ```
 
 | Option | Goes to | As |
@@ -62,6 +65,8 @@ flowchart LR
 | `--no-joint` | index | `--no-joint`: several sweeps, each a crystal indexed on its own |
 | `--small-molecule` | symmetry | `--small-molecule`: every space group with the Patterson group, centrosymmetric too (docs/symmetry.md) |
 | `--d-min-auto` | scale | `--d-min-auto`: the resolution limit from CC½ |
+| `--anomalous` | scale | `--anomalous`: Friedel mates apart, for a strong anomalous signal |
+| `--one-pass`, `--max-memory GB` | integrate | the same: one pass over the images whatever its memory, or the budget beyond which two are taken (docs/integration.md) |
 | `--dry-run` | -- | the commands printed, none run |
 | `--timing` | every step but import and export, which have nothing to time | `--timing`; and at the end mxi process's own table, each step's time -- its peak memory the run's so far, the steps one process |
 

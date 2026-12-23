@@ -72,11 +72,12 @@ first integration byte for byte.
 
 | purpose | options |
 | --- | --- |
-| what to integrate | `--d-min`, `--d-max` (a low resolution limit), `--first-image`, `--last-image`, `--min-zeta` (0.05) |
-| the profile model | `--sigma-b`, `--sigma-m`, `--n-sigma` (3), `--box-scale` (2), `--gain` (1) |
+| what to integrate | `--d-min`, `--d-max` (a low resolution limit), `--first-image`, `--last-image`, `--min-zeta` (0.05), `--images` |
+| the profile model | `--sigma-b`, `--sigma-m`, `--sigma-m-estimator` (extended), `--foreground` (dials), `--n-sigma` (3), `--box-scale` (2), `--gain` (1), `--postrefine` |
 | reference profiles | `--scan-blocks` (one per 10 degrees), `--regions` (3), `--reference-signal` (10), `--grid-points` (6; 4 before, `docs/outstanding.md` item 2), `--subdivisions` (5) |
-| profile fitting | `--least-measured` (0.6), `--summation-only`, `--two-pass`, `-g`/`--gpu` (single precision on the device, `docs/gpu.md`), `--gpu-emulate` |
-| speed and memory | `-j`/`--threads` (0, every core this job may use, as every command), `--window` (64), `--max-boxes` (6000 a thread, at least 20000) |
+| neighbours and overlaps | `--no-mask-neighbours`, `--no-fit-overlaps`, `--each-alone` ("Several lattices, and neighbours masked") |
+| profile fitting | `--least-measured` (0.6), `--summation-only`, `-g`/`--gpu` (single precision on the device, `docs/gpu.md`), `--gpu-emulate` |
+| speed and memory | `-j`/`--threads` (0, every core this job may use, as every command), `--one-pass`, `--two-pass`, `--max-memory` (three-quarters of the machine's), `--window` (64), `--max-boxes` (6000 a thread, at least 20000) |
 | output | `-o`, `--save-shoeboxes`, `--save-profiles`, `--save-background-parameters`, `--timing` |
 
 Choosing a few of them:
@@ -115,15 +116,15 @@ Choosing a few of them:
    `mxi find --subtract-background` it is the threshold's local mean, and the
    widths are the spots', not the spots' and their background's. On the 300
    image insulin sweep it took sigma_b from 0.0273 to 0.0270 degrees and left
-   sigma_m at 0.1286 -- so background in the spots is not why sigma_m is wider
-   than DIALS's.
+   sigma_m unmoved.
 2. **Prediction.** Every reflection's crossings of the Ewald sphere, once per
    turn on a sweep of more than one, with a scan-varying crystal looked up at
    each reflection's own position in the scan -- and past the scan's ends, for
    the partials there ("The ends of the scan", below).
-3. **Boxes.** A shoebox around each prediction: foreground within `--n-sigma`
-   in Kabsch's (eps1, eps2, eps3) frame, the box `--box-scale` times wider for
-   the background.
+3. **Boxes.** A shoebox around each prediction: foreground by DIALS's rule,
+   every pixel with a corner within `--n-sigma` in Kabsch's (eps1, eps2), on
+   every image of the box ("The foreground, and sigma_m", below); the box
+   `--box-scale` times wider for the background.
 4. **The first pass.** The scan is read in chunks. A box opens with the chunk
    its first frame is in and closes when its last frame is filled, so each
    frame is read once. On closing: a robust Poisson GLM background (Parkhurst
@@ -246,9 +247,9 @@ lost and why, and writes each reflection's reason to the table as
 `mxeq failures integrated.refl` counts them and bins the failures by position in
 the scan, |zeta|, the box's depth and width, place on the detector, resolution
 and summed I/sigma, so that a cause shows as the variable whose bins differ. On
-the 300 image insulin sweep, 1011 of 21031: 728 wholly in a gap and 283 under
-0.60 measured -- the same with `--gpu-emulate`, on the device's batching path,
-and with sigma_m or sigma_b forced small.
+the 300 image insulin sweep, 1028 of 21499: 768 wholly in a gap and 260 under
+0.60 measured (1.3.6). With `--gpu-emulate`, the device's batching path, the
+same but for one of the 768, given code 8.
 
 ## The detector's markers
 
@@ -445,7 +446,8 @@ first frames).
 So mxi integrate predicts past each end of the scan (`PredictOptions::padding`)
 as far as a box could reach back in: the rotation half-width of the widest box
 it keeps, n_sigma sigma_m over the smallest |zeta| allowed (`--min-zeta`), no
-more than half of `--max-images`, and an image for rounding the box out to
+more than half of the deepest box allowed (`MaskOptions::max_images`, 200
+images), and an image for rounding the box out to
 whole images (`prediction_padding`, `src/mask.hh`). That is 6 degrees at
 sigma_m 0.1 and the defaults; DIALS pads by a fixed degree
 (`prediction.padding`), which leaves out the reflections near the axis whose
@@ -548,8 +550,7 @@ carried, the runs joined in the list's order; postrefinement and
 **Overlaps fitted together** (the default since 6 November, Graeme;
 `--no-fit-overlaps` fits each alone). A
 reflection whose foreground another's overlaps, fitted alone, counts its
-neighbour's photons in that overlap as its own. With `--fit-overlaps`, each
-group of reflections whose foregrounds share a voxel -- of one lattice or
+neighbour's photons in that overlap as its own. So each group of reflections whose foregrounds share a voxel -- of one lattice or
 several, each under its own models, found among the neighbours above
 (`foregrounds_meet`) and joined through every pair -- is fitted together on
 its pixels (`fit_together`, src/reference.hh): the union of their measured
@@ -589,8 +590,8 @@ In the run, the groups are found before any image is read; each member's box
 is kept as it is fitted alone, and when a group's last is in, the group is
 fitted together; the results are written over the fits alone once every fit
 is in -- the device's arrive when their batch is collected -- a failure alone
-uncounted where together it was fitted. Summation is untouched, and every
-reflection outside a group is the same, byte for byte, as without the option
+uncounted where together it was fitted. Every reflection outside a group is the
+same, byte for byte, as without the option
 (python/tests/test_fit_overlaps.py, on the CPU and through the device's
 batches). The one pass only, with neighbours masked: with `--two-pass`,
 `--summation-only` or `--no-mask-neighbours`, each alone, said only where
@@ -654,6 +655,7 @@ Named and numbered as in DIALS' Flags enum,
 | `integrated_sum` | 8 | summation succeeded AND the foreground reached no masked pixel |
 | `integrated_prf` | 9 | profile fitting succeeded and `profile.measured` is at least `--least-measured` |
 | `overloaded` | 10 | a count above the trusted range anywhere in the shoebox, foreground or background, as DIALS sets it ("Overloads") |
+| `overlapped_bg`, `overlapped_fg` | 11, 12 | another reflection's foreground, any lattice's, in the background or the foreground |
 | `foreground_includes_bad_pixels` | 14 | the foreground reached a masked pixel |
 | `background_includes_bad_pixels` | 15 | the background did |
 | `failed_during_summation` | 19 | with bit 14: the sum is missing part of the reflection |
@@ -749,7 +751,7 @@ scan's length and the threads' number, not of the work:
   pread on a descriptor of the reader's own, of the file the dataset is in --
   through an external link, often not the master -- from its user block's end.
   One descriptor a data file for the whole process, shared by every reader --
-pread names its offset -- after a descriptor a reader, as first written, took
+  pread names its offset -- after a descriptor a reader, as first written, took
 16 threads x 18 data files past macOS's 256 a process (Graeme). On one thread the two cost the same, warm (insulin 2.2 s direct, 2.6
   through HDF5); a 14.2 s to 2.8 once written here was a cold file cache;
   the frames, the spots and the integrated intensities the same to the bit.
@@ -816,14 +818,16 @@ worker for the run's images, made when first used; single-sweep integration
 the same in every column. And an exception in a worker is carried back to the
 calling thread and reported, not left to end the program unexplained.
 
-**sigma_m, two estimators** (15 October). `--sigma-m-estimator basic` (the
-default, as DIALS's) counts each image holding foreground once;
-`extended` weights each by its counts, as DIALS's non-default estimator. On
-insulin 0.1284 and 0.0835 degrees; the second is the rocking curve's width, but
-the rotation profile's tails are heavy, and a box of 3 sigma at it loses 1.8
-per cent of the counts: insulin merged worse with it (outstanding 63). sigma_b
-is the total angle about s1, a per-axis width times root 2, as DIALS's: a
-per-axis comparison finds 1.41 and should not suspect a bug.
+**sigma_m, two estimators** (15 October; overturned by 1.3.3, "The foreground,
+and sigma_m", above: `extended` is DIALS's default, and mxi's since).
+`--sigma-m-estimator basic` (the default then, and believed DIALS's) counts each
+image holding foreground once; `extended` weights each by its counts. On insulin
+0.1284 and 0.0835 degrees; the second is the rocking curve's width, but the
+rotation profile's tails are heavy, and a box of 3 sigma at it loses 1.8 per
+cent of the counts: insulin merged worse with it, by the foreground's rule of
+then (outstanding 63). sigma_b is the total angle about s1, a per-axis width
+times root 2, as DIALS's: a per-axis comparison finds 1.41 and should not
+suspect a bug.
 
 ## Conventions that caused bugs
 
@@ -956,10 +960,12 @@ The whole list of open work, integration's among it, is `docs/outstanding.md`.
 
 What is known not to be right yet, with what is known about each.
 
-* **Gap-crossing reflections are 3 per cent low** where a tenth to a third is
-  lost, judged by their clean equivalents. The likely cause is profile
-  learning: a reflection that is itself truncated can still contribute to a
-  reference profile.
+* **Reflections cut by a gap come out high**, by gaps masked on purpose: 2 per
+  cent where a tenth is lost, 6 where a third is, a third less since
+  `--grid-points 6`. Not from learning on cut reflections, tried: the reference
+  is broader than the spot it is fitted to. At real gaps the sign is mixed, 3
+  per cent low at 80 to 95 per cent measured, judged by their clean equivalents
+  (`docs/outstanding.md`, item 2).
 * **A z residual oscillates along the scan and sits below zero** by about 0.1
   images, with a period of 180 degrees of rotation, when the models were
   refined against the spot finder's centres. Those depend on strength -- a weak
@@ -975,12 +981,10 @@ What is known not to be right yet, with what is known about each.
   placed on the prediction -- so it understates the prediction error in z, and
   most for the spots that ought to measure it best. On the detector it is
   sound.
-* **The background is about one per cent high at low resolution.** The signal
-  reaches beyond the foreground -- measured falling from 0.74 counts a pixel at
-  the foreground's edge to 0.58 at two and a half radii -- and a guard ring at
-  1.5 radii would exclude it for about fourteen per cent of the background
-  pixels. Not built.
-* **Overlapping reflections are masked, not resolved** (Leslie sections 6.3,
-  6.7.1): each reflection's neighbours' foregrounds are kept out of its
-  background and flagged ("Several lattices, and neighbours masked"); a
-  foreground two reflections share is summed and fitted as one.
+* **The strongest spots are more peaked than their reference profiles**
+  ("Overloads", above; `docs/outstanding.md`, item 104).
+
+Settled, and formerly here: the background, about one per cent high at low
+resolution, was the foreground's shape, DIALS's since 1.3.3 ("The foreground, and
+sigma_m"); and reflections whose foregrounds overlap are fitted together
+("Overlaps fitted together").

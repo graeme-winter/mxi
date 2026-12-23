@@ -34,8 +34,8 @@ MTZ's summary and its columns.
 **`dials_ui`** builds each step's command line, runs the real program, streams
 its output, and reads `dials.<program>.log` back with regular expressions --
 table borders, headings like "Refinement steps" and "Merging statistics by
-resolution bin" -- for a Summary tab and live Plots (`dialsgui/parsers.py`,
-860 lines; the steps in `dialsgui/steps.py`).
+resolution bin" -- for a Summary tab and live Plots (dialsgui/parsers.py,
+860 lines; the steps in dialsgui/steps.py).
 
 **mxi's own output**, the insulin sweep from import to export (260 lines in
 all). Better than feared where it matters -- indexing's and refinement's
@@ -74,7 +74,7 @@ Or only what is asked for, in that order: `--models`; `--unit-cell`, each
 crystal's cell a line and nothing else -- experiment, sweep, a b c alpha beta
 gamma, the space group last -- to read or take elsewhere; `--reflections`;
 `--summary`; `--step NAME`, one step's record (`--step scale`, or
-`mxi_scale`), refused where the summary has none.
+`"mxi_scale"`), refused where the summary has none.
 
 **Each program:**
 
@@ -169,8 +169,9 @@ Every program that keeps a log begins its output, and every log, with one line
 saying what made it and where (Graeme, 14 November -- logs sent from a dozen
 machines had said none of it, and each time it was asked or worked out):
 
-``` mxi 1.3.1 (CUDA 12.8, GNU 14.2) on ws448: Linux x86_64, Intel(R) Xeon(R)
-W-2275 CPU @ 3.30GHz, 28 cores ```
+```
+mxi 1.3.1 (CUDA 12.8, GNU 14.2) on ws448: Linux x86_64, Intel(R) Xeon(R) W-2275 CPU @ 3.30GHz, 28 cores
+```
 
 The version; the build -- CUDA and its version, Metal, or the CPU only, and the
 compiler -- from CMake (`MXI_BUILD_DESCRIPTION`); the machine's name, its system

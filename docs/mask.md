@@ -54,7 +54,8 @@ masked and not, process `masked.rflx` from spot finding on -- `mxi process maske
 its usual options, does so, whatever file was masked. Closing with regions not saved asks first.
 
 `mxi-view`'s options: `-o FILE`, where Save writes; `--sum N`, images summed
-to begin with; `--sweep K`, the sweep shown first. It needs what mxi-ui
+to begin with; `--sweep K`, the sweep shown first; `--max N`, the darkest grey
+held at N counts; `--pixels`, the shoeboxes' pixels tinted by class. It needs what mxi-ui
 needs -- Python with tkinter, numpy, h5py and hdf5plugin -- and says what is
 missing. It is built and installed with `mxi`, and finds `mxi` -- which it
 runs as `mxi untrusted` to save -- beside itself. Through 1.1.4 it was napari's
