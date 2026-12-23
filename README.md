@@ -6,10 +6,10 @@
 ```
 
 mxi is a data processing package for NXmx format macromolecular crystallography
-(MX) data: from the diffraction images to scaled, unmerged intensities ready for
-structure solution -- spot finding, indexing, refinement, integration, symmetry,
-scaling, the clustering of data from many crystals, and what the scaled data
-say of twinning. Small molecules too: `--small-molecule` lets the symmetry
+(MX) data: from the diffraction images to scaled intensities, unmerged and
+merged, ready for structure solution -- spot finding, indexing, refinement,
+integration, symmetry, scaling, merging, the clustering of data from many
+crystals, and what the scaled data say of twinning. Small molecules too: `--small-molecule` lets the symmetry
 step consider every space group, centrosymmetric ones among them.
 
 **It is a new, standalone package.** mxi is a completely new project, written from
@@ -43,14 +43,27 @@ CBF by [cbf2nxmx](https://github.com/graeme-winter/cbf2nxmx).
 
 ## Installing
 
-Each release on this repository's GitHub **Releases** page has mxi built for
-each machine, in two forms: a **wheel** with everything, and an **archive**
-with `mxi` alone.
+From PyPI, for most, best into an environment of its own:
 
-**The wheel**, for most: `pip install` it, best into an environment of its
-own, and it brings `mxi`, `mxi-ui` (the interface), `mxi-view` (its image
-viewer and mask editor) and `mxeq` (the referee), all of one version, and the
-Python they need.
+```sh
+python3 -m venv ~/mxi
+~/mxi/bin/pip install mxi             # or mxi-cuda, Linux with an NVIDIA GPU
+export PATH="$HOME/mxi/bin:$PATH"     # and in ~/.bashrc
+mxi --version
+mxi-ui --check                        # what the interface still needs, if anything
+```
+
+That brings `mxi`, `mxi-ui` (the interface), `mxi-view` (its image viewer and
+mask editor) and `mxeq` (the referee), all of one version, and the Python they
+need. Install `mxi` or `mxi-cuda`, not both: they give the same commands.
+Release candidates are there too, for `pip install --pre`.
+
+Each release is also on this repository's GitHub **Releases** page, built for
+each machine in two forms: the same **wheels**, and an **archive** with `mxi`
+alone.
+
+**The wheels**, which pip chooses between -- or, downloaded, takes by name,
+`pip install mxi-<version>-py3-none-manylinux_2_28_x86_64.whl`:
 
 | wheel | for |
 |---|---|
@@ -61,24 +74,14 @@ Python they need.
 | `mxi-<version>-py3-none-macosx_13_0_arm64.whl` | macOS 13 or later on Apple silicon, with Metal |
 | `mxi-<version>-py3-none-win_amd64.whl` | Windows 10 (1903) or later, or 11, on x86_64, on the CPU |
 
-```sh
-python3 -m venv ~/mxi
-~/mxi/bin/pip install mxi-<version>-py3-none-manylinux_2_28_x86_64.whl
-export PATH="$HOME/mxi/bin:$PATH"     # and in ~/.bashrc
-mxi --version
-mxi-ui --check                        # what the interface still needs, if anything
-```
+Python 3.10 to 3.14: every package the wheel needs has wheels of its own for
+these, on Linux, macOS and Windows alike. On a newer Python some may not yet
+-- in December 2026 gemmi had none for 3.15 -- and pip then tries to build
+them from source, which wants a compiler and HDF5 installed, and fails with a
+long error about them. With the Python launcher, choose the version:
+`py -3.14 -m venv mxi-env` on Windows, `python3.14 -m venv ~/mxi` elsewhere.
 
-Python 3.12, 3.13 or 3.14: every package the wheel needs has wheels of its
-own for these, on Linux, macOS and Windows alike. On a newer Python some may
-not yet -- in November 2026 gemmi and h5py had none for 3.15 -- and pip then
-tries to build them from source, which wants a compiler and HDF5 installed,
-and fails with a long error about them. With the Python launcher, choose the
-version: `py -3.14 -m venv mxi-env` on Windows, `python3.14 -m venv ~/mxi`
-elsewhere.
-
-Install `mxi` or `mxi-cuda`, not both: they give the same commands. The
-interface needs tkinter, which is not pip's to install -- python.org's Python
+The interface needs tkinter, which is not pip's to install -- python.org's Python
 has it; on Linux the system's `python3-tk`, and Homebrew's `python-tk` on
 macOS -- and `mxi-ui --check` says so if it is missing. `mxi-ui` finds the
 `mxi` installed with it whether or not the environment is on the `PATH`.
@@ -113,8 +116,8 @@ xattr -dr com.apple.quarantine mxi-<version>-macos-arm64
 
 On Windows, unzip it and put its `bin` on the `PATH`, or run
 `bin\mxi.exe` there. The Windows wheel installs as the others do:
-`py -3.14 -m venv mxi-env`, then `mxi-env\Scripts\pip install` the wheel,
-and `mxi-env\Scripts\mxi-ui`.
+`py -3.14 -m venv mxi-env`, then `mxi-env\Scripts\pip install mxi`, and
+`mxi-env\Scripts\mxi-ui`.
 
 To build instead, take `mxi-<version>-source.tar.gz` from the same page: the
 complete source, its submodules included, which GitHub's own source archives
@@ -134,9 +137,9 @@ commit it was built from: `mxi 1.3.2+3806819`.
 ## Building
 
 Requires CMake 3.20 or later (tried with 3.22, Ubuntu 22.04's, and 4.4), a
-C++20 compiler with its C compiler, and HDF5's C library; and two submodules,
-gemmi (space groups) and bitshuffle (the images' compression). The configure
-stops if any is missing.
+C++20 compiler with its C compiler, and HDF5's C library; and the submodules,
+gemmi (space groups), bitshuffle (the images' compression) and, on Linux,
+mimalloc (its `malloc`). The configure stops if any is missing.
 
 ```sh
 # Debian and Ubuntu
@@ -177,7 +180,7 @@ Build options:
 | `-DMXI_AVX2=OFF` | a binary for x86 CPUs without AVX2 |
 | `-DMXI_MIMALLOC=OFF` | the C library's `malloc`, not mimalloc (`third_party/mimalloc`), which Linux builds use by default: glibc's, with many threads on two sockets, cost integration 11 s of 38 |
 | `-DMXI_SSE41=OFF` | for x86 CPUs without SSE4.1 (before 2009) |
-| `-DMXI_SANITIZE=ON` | AddressSanitizer and UndefinedBehaviorSanitizer, for the tests |
+| `-DMXI_SANITIZE=ON` | AddressSanitizer and UndefinedBehaviorSanitizer, for the tests; or `address`, `undefined` or `thread` alone |
 
 ## Usage
 
@@ -211,7 +214,7 @@ Or the first eight in turn, for routine data (mxi merge is not among them), with
 the options they share sent to the steps they belong to -- `-j` to every step,
 `--gpu` to spot finding and integration, a known cell and space group to
 indexing and scaling, `--no-joint` to indexing for several crystals,
-`--small-molecule` to symmetry, `--d-min-auto` to scaling:
+`--small-molecule` to symmetry, `--d-min-auto` and `--anomalous` to scaling:
 
 ```sh
 mxi process master.nxs --gpu -j 8 --d-min-auto
@@ -228,17 +231,19 @@ file -- its writer, the file's `creator` -- and finishes: a cluster written by
 `mxi correlation --write-clusters` is scaled afresh and exported, and a file
 masked by `mxi untrusted` (`masked.rflx`) goes on from spot finding. Each step is
 the command above, run as it would be by hand, with its own output and log;
-data needing more than these options are processed a step at a time. A step that fails stops it: which step, its exit code, its
-log, and how to go on once it is put right -- the step's own command, or
-`mxi process` on its input for all that remains. Where it starts, where each option
-goes, and how to go on, with their flows: [`docs/process.md`](docs/process.md).
+data needing more than these options are processed a step at a time. A step
+that fails stops it: which step, its exit code, its log, and how to go on once
+it is put right -- the step's own command, or `mxi process` on its input for
+all that remains. Where it starts, where each option goes, and how to go on,
+with their flows: [`docs/process.md`](docs/process.md).
 
 Each step reads the last one's file and writes its own, under the name shown
 unless `-o` names another: a `.rflx`, mxi's own format -- HDF5 holding the
 experiment list, the reflections and the processing's summary
-([`docs/rflx.md`](docs/rflx.md)). Every program also writes what it prints to
-`mxi_<program>.log` and takes `--help` and `--version`; the main sequence's
-programs take `--timing`, where the time went. Every command takes `-j N` or
+([`docs/rflx.md`](docs/rflx.md)). Every program takes `--help` and `--version`
+and writes what it prints to `mxi_<program>.log` too, but for `mxi show`,
+`mxi report` and `mxi readtest`, which keep no log; the main sequence's
+programs from `mxi find` to `mxi scale` take `--timing`, where the time went. Every command takes `-j N` or
 `--threads N`, the threads for everything it does in parallel: by default every
 core the job may use -- on Linux its CPU affinity, so that a batch system's
 allocation or `taskset` is respected -- and on a shared node `-j` holds a job
@@ -289,11 +294,12 @@ The options most often wanted -- every option of every command is in
 | `mxi refine` | `--static` one crystal setting for the scan; `--scan-varying N` N control points; `--shared-crystal`; `--joint` several sweeps in one fit, where by default each sweep is refined on its own; `--interval DEG` a control point per DEG degrees (10); `--crystal-restraint W` the scan-varying crystal tied to the static one (1e6); `--sample-offset` each crystal's centre of diffraction off the rotation axis, two parameters a lattice; each crystal constrained to the space group its file records, never reindexed |
 | `mxi integrate` | `-g`/`--gpu`; `--d-min D`, `--d-max D`; `--postrefine`; `--summation-only` |
 | `mxi symmetry` | `--max-delta D` the lattice's tolerance; `--no-cosym`; `--small-molecule` every space group with the Patterson group, centrosymmetric, mirrors and glides too, the absences' ties broken by mean \|E²-1\|; `--reference MODEL` the indexing a model of the crystal agrees with (new, under evaluation) |
-| `mxi scale` | `--d-min-auto`, `--d-min D`, `--d-max D`; `--space-group NAME`; `--anomalous`; `--absorption-level low|medium|high`; `--error-model-fit regression|individual`; `--scale-restraint W` each sweep's scale tied to its level (1); `--exclude E:FIRST:LAST` an experiment's images left out, as many as wanted |
+| `mxi scale` | `--d-min-auto`, `--d-min D`, `--d-max D`; `--space-group NAME`; `--anomalous`; `--anomalous`; `--absorption-level` low, medium or high; `--error-model-fit` regression or individual; `--scale-restraint W` each sweep's scale tied to its level (1); `--exclude E:FIRST:LAST` an experiment's images left out, as many as wanted |
 | `mxi correlation` | `--write-clusters`, `--prefix P`; `--html FILE`; `--min-samples N`; `--dimensions N` |
 | `mxi triage` | what the scaled intensities say of twinning, as phenix.xtriage: moments, N(Z), the L test, the twin laws' H-test fractions, a summary ([`docs/triage.md`](docs/triage.md)) |
 | `mxi export` | `--partiality-threshold P`; `--min-isigi S`; `--d-min D` |
-| `mxi process` | `--gpu`; `--cell a,b,c,α,β,γ`; `--space-group NAME`; `--no-joint` several sweeps, each a crystal indexed on its own; `--small-molecule`; `--d-min-auto`; `--dry-run` the commands printed, none run; `--timing` each step's, and a table of the steps' |
+| `mxi merge` | `--each` each crystal merged alone; `--d-min D`, `--d-max D`; `--no-anomalous`; `--free-fraction X` ([`docs/merge.md`](docs/merge.md)) |
+| `mxi process` | `--gpu`; `--cell a,b,c,α,β,γ`; `--space-group NAME`; `--no-joint` several sweeps, each a crystal indexed on its own; `--small-molecule`; `--d-min-auto`; `--anomalous`; `--dry-run` the commands printed, none run; `--timing` each step's, and a table of the steps' |
 | `mxi show` | `--models`; `--unit-cell` each crystal's cell, a line each; `--reflections`; `--summary`; `--step NAME` one step's record -- any of them, in that order; none, everything |
 
 ### The other tools
@@ -307,7 +313,8 @@ The options most often wanted -- every option of every command is in
 | `mxi split` | a file's data sets apart, each into its own file, or the ones named into one |
 | `mxi-view` | the images, with the spots and predictions found on them, summed where asked, and the detector's untrusted regions drawn and saved: mxi-ui's viewer ([`docs/mask.md`](docs/mask.md)) |
 | `mxi-ui` | the interface: the workflow's steps as forms, each run as its mxi command, its log, summary and plots; each step's images in a viewer of their own with its spots and predictions; for processing and for teaching. tkinter and matplotlib, no Qt ([`docs/ui.md`](docs/ui.md)) |
-| `mxi untrusted` | list, set from a mask file, or clear the untrusted regions, with no window |
+| `mxi untrusted` | list, set from a mask file, or clear the untrusted regions, or add the hot pixels to them (`--hot`), with no window |
+| `mxi search-beam` | the beam centre from the strong spots, when the header's is too far out for indexing ([`docs/search_beam.md`](docs/search_beam.md)) |
 | `mxi max` | the largest count on a valid pixel, and whether the images fit in 16 bits (for `mxi find --gpu-force`) |
 | `mxi verify` | how much of what each lattice predicts was seen: every reflection predicted to the indexed spots' resolution, against the spots indexed, by shell |
 | `mxi profile` | the profile model estimated from strong spots, and how much of each spot it holds |
@@ -345,6 +352,8 @@ and `dials.image_viewer`, `dials.export` and `dials.merge` read mxi's output.
 | `mxi scale` | `dials.scale`, with `dials.estimate_resolution` and `dials.two_theta_refine` |
 | `mxi correlation` | `dials.correlation_matrix` |
 | `mxi export` | `dials.export` |
+| `mxi merge` | `dials.merge` |
+| `mxi search-beam` | `dials.search_beam_position` |
 | `mxi show`, `mxi report` | `dials.show`, `dials.report` |
 
 Where they differ, and by how much, is in [`docs/review.md`](docs/review.md).
@@ -384,7 +393,13 @@ saying which, without them (`pytest -rs` lists the reasons).
 
 `MXI_BUILD`, the build directory, is the one most need: the programs are found
 in it -- `MXI_FIND`, `MXI_INTEGRATE` and the like, each from the build's link
-to `mxi` for that command, unless set apart. The data:
+to `mxi` for that command, unless set apart.
+
+`scripts/fetch-test-data.sh` fetches a small real data set, some 300 MB, from
+[mxi-test-data](https://github.com/graeme-winter/mxi-test-data)'s releases,
+its checksums verified: 300 images of cubic insulin, 30 degrees, the detector's
+central 4M, into `test-data/ins10/` (or `$MXI_TEST_DATA/ins10/`). It is enough
+for most of the tests, and to try mxi on. The data:
 
 | variable | what | for |
 |---|---|---|
@@ -393,19 +408,23 @@ to `mxi` for that command, unless set apart. The data:
 | `MXI_POSTREFINE_IMAGES`, `MXI_TEST_IMAGES` | the images, where the `.expt` does not find them | as above |
 | `MXI_SCALE_EXPT`, `MXI_SCALE_REFL` | a symmetrized sweep, the DIALS pair (`mxi convert symmetrized.rflx`), in its conventional setting -- centred where its lattice is, as insulin's I 2 3 | scaling, its options and models, export; symmetry given data already centred |
 | `MXI_TWO_LATTICES`, `_REFINED`, `_INTEGRATED`, `_SYMMETRIZED`, `_SCALED` | two lattices in one sweep, at each step | several lattices, from indexing to export |
+| `MXI_SYMMETRY_DATA` | a sweep's `integrated.rflx` | `mxi merge`, and `mxi symmetry --scale-p1` |
 | `MXI_SMALL_MOLECULE` | an integrated small molecule, its group centrosymmetric | `--small-molecule` and scaling in such a group |
 | `MXI_TEMPLATE_EXPT` | an experiment list to borrow geometry from | the spot finder's scan range |
 | `MXI_DIALS_IMPORTED` | dials.import's `imported.expt`, with `MXI_TEST_IMAGES` | import against DIALS |
 
-For example, from mxi's own steps on a sweep:
+For example, from mxi's own steps on that data set:
 
 ```sh
-mxi process master.nxs                     # or the steps to mxi refine alone
-mxi convert refined.rflx symmetrized.rflx  # refined.expt/.refl, symmetrized.expt/.refl
+scripts/fetch-test-data.sh
+mxi process test-data/ins10/ins10_1.nxs
+mxi convert refined.rflx                   # refined.expt, refined.refl
+mxi convert symmetrized.rflx               # symmetrized.expt, symmetrized.refl
 export MXI_BUILD=$HOME/git/mxi/build
 export MXI_POSTREFINE_EXPT=$PWD/refined.expt MXI_POSTREFINE_REFL=$PWD/refined.refl
 export MXI_TEST_EXPT=$MXI_POSTREFINE_EXPT MXI_TEST_REFL=$MXI_POSTREFINE_REFL
 export MXI_SCALE_EXPT=$PWD/symmetrized.expt MXI_SCALE_REFL=$PWD/symmetrized.refl
+export MXI_SYMMETRY_DATA=$PWD/integrated.rflx
 pytest -rs python/tests
 ```
 

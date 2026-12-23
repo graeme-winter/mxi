@@ -37,7 +37,7 @@ Install **one or the other** in an environment, not both: each brings the same
 `mxi` command. Wheels are built for Linux on x86_64 and aarch64 (glibc 2.28 or
 later: RHEL 8 and 9 and their clones, Ubuntu 20.04 on, Debian 11 on), macOS on
 Apple silicon (13 or later) and Windows on x86_64 -- not macOS on Intel. Python
-3.10 or later. `mxi-cuda` needs the NVIDIA driver for CUDA 12; which GPUs each
+3.10 to 3.14. `mxi-cuda` needs the NVIDIA driver for CUDA 12; which GPUs each
 build supports is in the
 [README](https://github.com/graeme-winter/mxi/blob/main/README.md#installing).
 
