@@ -32,7 +32,7 @@ namespace {
 
 void usage() {
   mxi::print(
-      "usage: mxi scale [options] INTEGRATED_EXPT INTEGRATED_REFL\n"
+      "usage: mxi scale [options] SYMMETRIZED.rflx | EXPT REFL\n"
       "  -j, --threads N   threads for everything this does in parallel; 0, "
       "every\n"
       "                    core this job may use (0)\n"

@@ -37,7 +37,8 @@ namespace {
 
 void usage() {
   mxi::print(
-      "usage: mxi index IMPORTED.expt STRONG.refl [options]\n"
+      "usage: mxi index STRONG.rflx [options]\n"
+      "       mxi index IMPORTED.expt STRONG.refl [options]\n"
       "  -j, --threads N   threads for everything this does in parallel; 0, "
       "every\n"
       "                    core this job may use (0)\n"

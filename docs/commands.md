@@ -15,9 +15,9 @@ programs do and why; this says what each takes. Every command also takes
 | [`mxi integrate`](#mxi-integrate) | the reflections' intensities |
 | [`mxi symmetry`](#mxi-symmetry) | the Laue group and its setting |
 | [`mxi scale`](#mxi-scale) | scaled and merged intensities |
-| [`mxi export`](#mxi-export) | MTZ and the like |
+| [`mxi export`](#mxi-export) | an unmerged MTZ |
 | [`mxi merge`](#mxi-merge) | a merged MTZ, with amplitudes |
-| [`mxi process`](#mxi-process) | every step above in turn, import to export |
+| [`mxi process`](#mxi-process) | the steps from import to export, in turn |
 | [`mxi correlation`](#mxi-correlation) | crystals clustered, as cosym |
 | [`mxi triage`](#mxi-triage) | twinning and the intensities' statistics, as xtriage |
 | [`mxi search-beam`](#mxi-search-beam) | the beam centre from the spots, when indexing fails |
@@ -27,7 +27,7 @@ programs do and why; this says what each takes. Every command also takes
 | [`mxi untrusted`](#mxi-untrusted) | the detector's untrusted regions, with no window |
 | [`mxi show`](#mxi-show) | what a file holds |
 | [`mxi report`](#mxi-report) | an HTML report of the processing |
-| [`mxi max`](#mxi-max) | a maximum projection of the images |
+| [`mxi max`](#mxi-max) | the largest count, and whether it fits 16 bits |
 | [`mxi verify`](#mxi-verify) | how much of what each lattice predicts was seen |
 | [`mxi profile`](#mxi-profile) | the profile model, estimated |
 | [`mxi foreground`](#mxi-foreground) | each reflection's foreground, for dials.image_viewer |
@@ -71,9 +71,9 @@ spots, on the CPU or a GPU.
 
 ```
 usage: mxi find IMPORTED.rflx [options]
+       mxi find MASTER.nxs [options]
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
-       mxi find MASTER.nxs [options]
 
 Strong spots on every image of every sweep: the input an experiment
 list, as mxi import writes it (or a DIALS .expt), naming where each
@@ -96,10 +96,11 @@ sweep's images are; or an NXmx master file directly.
                      slower; the reference the default is tested
                      against
   --gpu-force        32-bit frames narrowed to 16 bits, so that a GPU of
-                     16 bits only takes them: the bad-pixel and
-                     the 16-bit one, every other count as it is, stopping at
-                     one of 0xFFFD or more. mxi max says whether a series
-                     fits. The same spots as the 32-bit threshold
+                     16 bits only takes them: the bad pixel's marker and
+                     the tile join's to the 16-bit ones, every other
+                     count as it is, stopping at one of 0xFFFD or
+                     more. mxi max says whether a series fits. The
+                     same spots as the 32-bit threshold
   --no-shoeboxes     leave out the pixel data, which is most of the
                      file and is not needed for indexing
   --hot-fraction F   a pixel signal on this share of the images or more
@@ -130,7 +131,8 @@ sweep's images are; or an NXmx master file directly.
 a lattice for the spots.
 
 ```
-usage: mxi index IMPORTED.expt STRONG.refl [options]
+usage: mxi index STRONG.rflx [options]
+       mxi index IMPORTED.expt STRONG.refl [options]
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
   --d-min D        resolution limit (default: from the data)
@@ -191,7 +193,8 @@ usage: mxi index IMPORTED.expt STRONG.refl [options]
 the models against the spots.
 
 ```
-usage: mxi refine INDEXED.expt INDEXED.refl [options]
+usage: mxi refine INDEXED.rflx [options]
+       mxi refine INDEXED.expt INDEXED.refl [options]
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
   --no-crystal      hold the crystal fixed
@@ -243,13 +246,13 @@ usage: mxi refine INDEXED.expt INDEXED.refl [options]
 the reflections' intensities.
 
 ```
-usage: mxi integrate [options] EXPT [INDEXED_REFL]
+usage: mxi integrate [options] REFINED.rflx | EXPT [INDEXED_REFL]
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
 
   -o FILE           where to write: one .rflx (integrated.rflx) of the
                     reflections, the models and the profile model used;
-                    or with a .refl the DIALS pair, the .refl that
+                    or, naming a .refl, the DIALS pair
   --output-expt PATH   the DIALS pair's experiment list (integrated.expt)
   --images PATH     the image file; by default the .expt's own
                     imageset template is used
@@ -338,7 +341,7 @@ usage: mxi integrate [options] EXPT [INDEXED_REFL]
 the Laue group and its setting.
 
 ```
-usage: mxi symmetry [options] INTEGRATED_EXPT INTEGRATED_REFL
+usage: mxi symmetry [options] INTEGRATED.rflx | EXPT REFL
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
   --scale-p1        scale in P1 first (scale and decay through the
@@ -373,7 +376,7 @@ usage: mxi symmetry [options] INTEGRATED_EXPT INTEGRATED_REFL
 scaled and merged intensities.
 
 ```
-usage: mxi scale [options] INTEGRATED_EXPT INTEGRATED_REFL
+usage: mxi scale [options] SYMMETRIZED.rflx | EXPT REFL
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
   --space-group NAME  the space group, "I 2 3" or "197"; default the
@@ -428,7 +431,7 @@ usage: mxi scale [options] INTEGRATED_EXPT INTEGRATED_REFL
 
 ## mxi export
 
-MTZ and the like.
+an unmerged MTZ.
 
 ```
 usage: mxi export [options] FILE.rflx | EXPT REFL
@@ -480,7 +483,7 @@ usage: mxi merge [options] FILE.rflx | EXPT REFL
 
 ## mxi process
 
-every step above in turn, import to export.
+the steps from import to export, in turn.
 
 ```
 usage: mxi process MASTER.nxs... [options]
@@ -522,13 +525,14 @@ crystals clustered, as cosym.
 
 ```
 usage: mxi correlation SCALED.rflx [options]
+       mxi correlation SCALED.expt SCALED.refl [options]
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
-       mxi correlation SCALED.expt SCALED.refl [options]
 
-The correlation of every pair of data sets -- each lattice of a scaled
-file -- weighted by the intensities' uncertainties, as
-dials.correlation_matrix: the first stage of clustering them.
+Data sets -- each lattice of a scaled file -- clustered by their
+intensities, as dials.correlation_matrix: the correlation of every pair,
+weighted by the intensities' uncertainties; their cosym coordinates; and
+OPTICS's clusters among those (docs/correlation.md).
 
   --min-partiality P  reflections at least this partial (0.4)
   --min-pairs N       a pair's correlation needs N reflections in common (3)
@@ -679,7 +683,7 @@ usage: mxi untrusted FILE.rflx [--set MASK.json | --clear | --hot]
 
 Each image set's untrusted regions -- circles, rectangles and polygons
 on the detector, and single pixels, that spot finding and integration
-leave out, as they do the detector's own bad pixels. mxi view draws them;
+leave out, as they do the detector's own bad pixels. mxi-view draws them;
 this lists, sets, clears and adds hot pixels to them. With none of
 --set, --clear and --hot, lists them.
 
@@ -743,7 +747,7 @@ merging statistics by resolution, the scale and <I/sigma> by image.
 
 ## mxi max
 
-a maximum projection of the images.
+the largest count, and whether it fits 16 bits.
 
 ```
 usage: mxi max EXPT|MASTER [-j N]
@@ -766,8 +770,8 @@ usage: mxi verify FILE [options]
                     core this job may use (0)
 How much of what each lattice predicts was seen: every reflection it
 predicts over its scan to the resolution its indexed spots reach, against
-the spots indexed to it, in shells. FILE is a .rflx -- indexed, refined,
-integrated or scaled -- or an .expt and its .refl.
+the strong spots, indexed to it or not, in shells. FILE is a .rflx --
+indexed, refined, integrated or scaled -- or an .expt and its .refl.
   --d-min D         to D A, not the indexed spots' own limit (the d 99.5
                     per cent of them reach)
   --shells N        shells of equal reciprocal volume (10)
@@ -783,7 +787,7 @@ integrated or scaled -- or an .expt and its .refl.
 the profile model, estimated.
 
 ```
-usage: mxi profile [options] EXPT REFL
+usage: mxi profile [options] FILE.rflx | EXPT REFL
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
 
@@ -813,7 +817,7 @@ for dials.image_viewer. Pixel values are left at zero.
   -o FILE           where to write (masked.refl)
   --n-sigma N       the foreground spans plus and minus N sigma (3)
   --box-scale S     the box is S times wider than the foreground on the
-                    detector, to hold background (1.9)
+                    detector, to hold background (2)
   --sigma-b B --sigma-m M   use these instead of estimating from REFL
   --d-min D         resolution limit for prediction
   --shape dials|box|ellipsoid   dials is DIALS's rule, integration's
@@ -852,7 +856,7 @@ usage: mxi background [--tuning K] [FILE]
 spots rendered onto the pixels.
 
 ```
-usage: mxi forward [options] EXPT REFL
+usage: mxi forward [options] FILE.rflx | EXPT REFL
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
 
@@ -870,7 +874,7 @@ usage: mxi forward [options] EXPT REFL
 spots in Kabsch space.
 
 ```
-usage: mxi grid [options] EXPT REFL
+usage: mxi grid [options] FILE.rflx | EXPT REFL
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
 
@@ -894,10 +898,10 @@ usage: mxi grid [options] EXPT REFL
 centroid residuals, decomposed.
 
 ```
-usage: mxi residuals EXPT REFL [--bins N] [--clip PX]
+usage: mxi residuals FILE.rflx | EXPT REFL [--bins N] [--clip PX]
+                     [--modules FASTW,FASTGAP,SLOWW,SLOWGAP] [--timing]
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
-                     [--modules FASTW,FASTGAP,SLOWW,SLOWGAP] [--timing]
 ```
 
 ## mxi readtest
@@ -912,7 +916,9 @@ usage: mxi readtest EXPT (--direct-chunk | --pread) [options]
   threads, and reports how fast -- to measure reading apart from the
   programs that use it.
   --direct-chunk    through the series reader the programs use:
-                    H5Dread_chunk under the reader's lock
+                    each chunk looked up under HDF5's lock, then
+                    read outside it (H5Dread_chunk, under the lock,
+                    with MXI_READ_CHUNK=hdf5 in the environment)
   --pread           every chunk's place found first, then each frame
                     read with pread, outside any lock
   --frames N        the first N frames only

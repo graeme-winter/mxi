@@ -107,7 +107,7 @@ std::string as_hkl(const Rotation &g) {
 
 void usage() {
   mxi::print(
-      "usage: mxi symmetry [options] INTEGRATED_EXPT INTEGRATED_REFL\n"
+      "usage: mxi symmetry [options] INTEGRATED.rflx | EXPT REFL\n"
       "  -j, --threads N   threads for everything this does in parallel; 0, "
       "every\n"
       "                    core this job may use (0)\n"

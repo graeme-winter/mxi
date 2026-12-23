@@ -306,7 +306,7 @@ private:
 
 void usage(const char *program) {
   mxi::print(
-      "usage: %s [options] EXPT [INDEXED_REFL]\n"
+      "usage: %s [options] REFINED.rflx | EXPT [INDEXED_REFL]\n"
       "  -j, --threads N   threads for everything this does in parallel; 0, "
       "every\n"
       "                    core this job may use (0)\n"
@@ -314,7 +314,7 @@ void usage(const char *program) {
       "  -o FILE           where to write: one .rflx (integrated.rflx) of the\n"
       "                    reflections, the models and the profile model "
       "used;\n"
-      "                    or with a .refl the DIALS pair, the .refl that\n"
+      "                    or, naming a .refl, the DIALS pair\n"
       "  --output-expt PATH   the DIALS pair's experiment list "
       "(integrated.expt)\n"
       "  --images PATH     the image file; by default the .expt's own\n"

@@ -35,7 +35,8 @@ namespace mxi {
 namespace {
 void usage() {
   mxi::print(
-      "usage: mxi refine INDEXED.expt INDEXED.refl [options]\n"
+      "usage: mxi refine INDEXED.rflx [options]\n"
+      "       mxi refine INDEXED.expt INDEXED.refl [options]\n"
       "  -j, --threads N   threads for everything this does in parallel; 0, "
       "every\n"
       "                    core this job may use (0)\n"

@@ -47,7 +47,7 @@ void usage(const char *program) {
       "  --n-sigma N       the foreground spans plus and minus N sigma (3)\n"
       "  --box-scale S     the box is S times wider than the foreground on "
       "the\n"
-      "                    detector, to hold background (1.9)\n"
+      "                    detector, to hold background (2)\n"
       "  --sigma-b B --sigma-m M   use these instead of estimating from REFL\n"
       "  --d-min D         resolution limit for prediction\n"
       "  --shape dials|box|ellipsoid   dials is DIALS's rule, integration's\n"
