@@ -36,7 +36,8 @@ installers include it. There is no Qt.
 Down the left, the steps of processing -- Import, Find spots, Index, Refine,
 Integrate, Symmetry, Scale, Export -- and the tools beside them -- Verify a
 lattice, Correlation, Report -- each marked done where its output is in the
-working directory. A directory processed before, here or by hand, opens as
+working directory. `mxi merge` has no form yet: run it on `scaled.rflx` by
+hand. A directory processed before, here or by hand, opens as
 it stands, on the first step not yet done. Beneath them, **View images**
 (below).
 
@@ -76,7 +77,7 @@ Beneath each form, the step's notes: **what it does**, in mxi's terms; **what
 to look at** afterwards, in its Summary, Plots and images; **if it goes
 wrong**, the usual faults and the options that answer them; and **read
 more**, links to the guides that say it in full, opened in the browser (on
-GitHub: the release archives carry no documents). Every option a note names
+GitHub: neither the wheel nor the archives carry them). Every option a note names
 is one its command takes -- the tests check each against the command's
 `--help`, as they do the forms' -- and every guide it links is there.
 
@@ -199,8 +200,8 @@ colours re-colours what was reduced.
 
 ## How it works
 
-The package, `python/src/mxi_ui`, in the wheel and beside `mxi` in the
-release archives: `steps.py` and `model.py` the steps and their forms'
+The package, `python/src/mxi_ui`, in the wheel and beside `mxi` in a build
+(the release archives hold `mxi` alone): `steps.py` and `model.py` the steps and their forms'
 options, and the command a form builds; `state.py` the steps a directory has
 done; `runner.py` a command in the background; `results.py` a step's facts,
 tables and plots from its file's summary; `render.py` the viewer's
@@ -212,8 +213,8 @@ trackpad's scrolling; `tooltip.py` the tooltips; `locate.py` finding `mxi`;
 -- `window.py`, `viewer.py`, `tooltip.py`, `gestures.py`, and `app.py` when
 it opens one -- import tkinter, so that everything else imports, and is
 tested, where there is no display. It finds mxi where the `MXI` environment
-variable says, else beside itself, as a release archive lays it out, else on
-the PATH. It reads images and files
+variable says, else beside itself, as a build lays it out, else among its
+Python's own programs, where the wheel puts it, else on the PATH. It reads images and files
 through `mxi_tools`, as `mxi-view` does.
 
 ## Not yet

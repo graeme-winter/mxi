@@ -1,6 +1,6 @@
 """Each step's notes, for learning what it does: what it does, what to look
 at in its Summary and Plots, what goes wrong and which option helps, and the
-guides that say more (on GitHub: the release archives carry no documents).
+guides that say more (on GitHub: neither the wheel nor the archives carry them).
 Every option named here is one its command takes -- tests/test_ui.py checks
 each against the command's --help, as the forms' are; another command's
 written with it, "mxi scale --space-group", and checked against that one's. In mxi's terms, from
@@ -9,7 +9,7 @@ its documents (docs/algorithms.md and those linked), not DIALS's.
 
 from dataclasses import dataclass
 
-DOCS = "https://github.com/APS-24ID/mxi/blob/master/"
+DOCS = "https://github.com/graeme-winter/mxi/blob/main/"
 
 
 @dataclass(frozen=True)
