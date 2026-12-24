@@ -9,7 +9,7 @@ where something is missing. Every open item was checked against the code and the
 history on 20 October: four closed, nine rewritten to what is now true. On 23
 December, reading the documents against the code: 4 and 63, resolved in 1.3.3,
 moved to "Closed"; 52 and 53, paused and never closed, out of it; 34, 35, 49 and
-106 brought up to date; 107 and 108 new.
+106 brought up to date; 107 and 108 new (107 closed the next day).
 
 ## Integration
 
@@ -471,11 +471,6 @@ moved to "Closed"; 52 and 53, paused and never closed, out of it; 34, 35, 49 and
 
 ## Infrastructure
 
-* **107.** **correctness -- mxi foreground on a `.rflx` predicts nothing.** It
-  takes the list's first experiment, which in mxi's own files is the sweep's
-  crystal-less one: `mxi foreground refined.rflx` says "0 reflections predicted".
-  Given the pair `mxi convert refined.rflx` writes, it works. It should take the
-  first lattice, or a chosen one. Found 23 December.
 * **108.** **tests -- two fail on `scripts/fetch-test-data.sh`'s ins10**, named
   as the README names it, and so skip in the release builds unseen.
   `test_anomalous.py` wants the same number of unique reflections with
@@ -484,6 +479,12 @@ moved to "Closed"; 52 and 53, paused and never closed, out of it; 34, 35, 49 and
   CPU says 4, 5 or 7: the device's path now gives 5 itself for 767 of the 768
   wholly in a gap, and 8 for one. The tests to be brought up to date, and why
   that one differs to be seen. Found 23 December.
+* **109.** **correctness -- mxi profile, grid and forward pool every sweep's
+  spots under the first experiment.** Right for one lattice. ins10 imported with
+  `--split 2` and refined as two sweeps: sigma_b 0.0381 degrees, where each alone
+  is 0.0271 and 0.0275, each sweep's detector refined on its own. Each lattice
+  apart, as `mxi foreground` now does. Diagnostics only: integration estimates
+  each lattice's own. Found 24 December.
 * **92.** **capability -- the Python suite on Windows.** Written for POSIX:
     shell stand-ins, chmod, /bin/sh, /tmp. The Windows workflow runs the C++
     suite and mxi.exe, and installs the wheel and runs it; the Python tests
@@ -676,6 +677,11 @@ mxi integrate and mxi scale, leaves the reflections out to test it: on insulin,
 
 ## Closed
 
+* **107.** **Closed, 24 December: mxi foreground on a `.rflx` predicted
+  nothing.** It took the list's first experiment, in mxi's own files the sweep's
+  crystal-less one. Every lattice now, each with its own profile model. It also
+  took a scan's images to start at one: a sweep of images 151 to 300 kept only
+  what reached before 150.
 * **4.** **Closed, 22 November (1.3.3): the background about one per cent high
   at low resolution.** The cause was the foreground's shape, not a missing guard
   ring. Integrating DIALS's own models of the 30 degree ins10_1 with DIALS's
