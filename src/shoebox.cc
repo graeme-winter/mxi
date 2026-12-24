@@ -24,66 +24,88 @@ template <typename T> void put(std::string *out, T value) {
 
 } // namespace
 
-std::vector<Shoebox> decode_shoeboxes(const Table &table) {
-  std::vector<Shoebox> out;
-  auto it = table.opaque().find("shoebox");
-  if (it == table.opaque().end())
-    return out;
-  const std::string &blob = it->second.bytes;
+void ShoeboxRecord::copy_mask(std::uint8_t *out) const {
+  if (flag != 1) {
+    std::memcpy(out, mask, n);
+    return;
+  }
+  for (std::size_t k = 0; k < n; ++k) {
+    std::int32_t m;
+    std::memcpy(&m, mask + 4 * k, 4);
+    if (m < 0 || m > 255)
+      throw ReflError("a version 1 shoebox has a mask value of " +
+                      std::to_string(m) + ", beyond a byte's");
+    out[k] = static_cast<std::uint8_t>(m);
+  }
+}
 
+std::vector<ShoeboxRecord> shoebox_records(const std::string &bytes,
+                                           std::size_t rows) {
+  std::vector<ShoeboxRecord> out;
   std::size_t at = 0;
-  out.reserve(table.nrows);
-  for (std::size_t i = 0; i < table.nrows; ++i) {
-    Shoebox box;
-    box.panel = take<std::int32_t>(blob, &at);
-    for (std::int32_t &v : box.bbox)
-      v = take<std::int32_t>(blob, &at);
-    box.flag = take<std::uint8_t>(blob, &at);
-    if (box.nx() < 0 || box.ny() < 0 || box.nz() < 0) {
+  out.reserve(rows);
+  for (std::size_t i = 0; i < rows; ++i) {
+    ShoeboxRecord r;
+    r.panel = take<std::int32_t>(bytes, &at);
+    for (std::int32_t &v : r.bbox)
+      v = take<std::int32_t>(bytes, &at);
+    r.flag = take<std::uint8_t>(bytes, &at);
+    const std::int32_t *b = r.bbox;
+    if (b[1] < b[0] || b[3] < b[2] || b[5] < b[4]) {
       throw ReflError("a shoebox has a bounding box with a negative extent");
     }
     // The byte after the box is the record's version: DIALS writes 1, with
     // the mask a 4-byte integer a voxel, or 2, with it one byte, which is what
     // mxi writes. Both are read; the mask's flags all fit in a byte.
-    const std::size_t n = box.size();
-    if (box.flag != 1 && box.flag != 2) {
+    if (r.flag != 1 && r.flag != 2) {
       throw ReflError("a shoebox record is of version " +
-                      std::to_string(static_cast<std::int32_t>(box.flag)) +
+                      std::to_string(static_cast<std::int32_t>(r.flag)) +
                       ", where 1 and 2 are known");
     }
-    const std::size_t mask_bytes = box.flag == 1 ? 4 : 1;
-    if (at + (8 + mask_bytes) * n > blob.size()) {
+    r.n = static_cast<std::size_t>(b[1] - b[0]) *
+          static_cast<std::size_t>(b[3] - b[2]) *
+          static_cast<std::size_t>(b[5] - b[4]);
+    const std::size_t mask_bytes = r.flag == 1 ? 4 : 1;
+    if (at + (8 + mask_bytes) * r.n > bytes.size()) {
       throw ReflError("the shoebox column ends in the middle of a record");
     }
-    box.data.resize(n);
-    std::memcpy(box.data.data(), blob.data() + at, 4 * n);
-    at += 4 * n;
-    box.mask.resize(n);
-    if (box.flag == 1) {
-      for (std::size_t k = 0; k < n; ++k) {
-        std::int32_t m;
-        std::memcpy(&m, blob.data() + at + 4 * k, 4);
-        if (m < 0 || m > 255)
-          throw ReflError("a version 1 shoebox has a mask value of " +
-                          std::to_string(m) + ", beyond a byte's");
-        box.mask[k] = static_cast<std::uint8_t>(m);
-      }
-    } else {
-      std::memcpy(box.mask.data(), blob.data() + at, n);
-    }
-    at += mask_bytes * n;
-    box.background.resize(n);
-    std::memcpy(box.background.data(), blob.data() + at, 4 * n);
-    at += 4 * n;
-    out.push_back(std::move(box));
+    r.data = bytes.data() + at;
+    r.mask = r.data + 4 * r.n;
+    r.background = r.mask + mask_bytes * r.n;
+    at += (8 + mask_bytes) * r.n;
+    out.push_back(r);
   }
   // Exactly, not nearly. A layout that leaves bytes over is wrong somewhere
   // earlier, and the boxes already read would be wrong with it.
-  if (at != blob.size()) {
+  if (at != bytes.size()) {
     throw ReflError("the shoebox column has " +
-                    std::to_string(blob.size() - at) +
-                    " bytes left over after " + std::to_string(table.nrows) +
+                    std::to_string(bytes.size() - at) +
+                    " bytes left over after " + std::to_string(rows) +
                     " records; the layout does not match this file");
+  }
+  return out;
+}
+
+std::vector<Shoebox> decode_shoeboxes(const Table &table) {
+  std::vector<Shoebox> out;
+  const auto it = table.opaque().find("shoebox");
+  if (it == table.opaque().end())
+    return out;
+  const std::vector<ShoeboxRecord> records =
+      shoebox_records(it->second.bytes, table.nrows);
+  out.reserve(records.size());
+  for (const ShoeboxRecord &r : records) {
+    Shoebox box;
+    box.panel = r.panel;
+    std::memcpy(box.bbox, r.bbox, sizeof box.bbox);
+    box.flag = r.flag;
+    box.data.resize(r.n);
+    std::memcpy(box.data.data(), r.data, 4 * r.n);
+    box.mask.resize(r.n);
+    r.copy_mask(box.mask.data());
+    box.background.resize(r.n);
+    std::memcpy(box.background.data(), r.background, 4 * r.n);
+    out.push_back(std::move(box));
   }
   return out;
 }

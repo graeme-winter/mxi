@@ -103,6 +103,25 @@ struct Shoebox {
   }
 };
 
+//: One record of an encoded `shoebox` column, its arrays where they lie in the
+//: column's bytes: no copy, valid as long as the bytes are. They are not
+//: aligned, so they are read by memcpy.
+struct ShoeboxRecord {
+  std::int32_t panel = 0;
+  std::int32_t bbox[6] = {0, 0, 0, 0, 0, 0};
+  std::uint8_t flag = 0; //: the record's version, 1 or 2
+  std::size_t n = 0;     //: voxels
+  const char *data = nullptr;
+  const char *mask = nullptr; //: four bytes a voxel in version 1, one in 2
+  const char *background = nullptr;
+  //: The mask, a byte a voxel, whichever version it is.
+  void copy_mask(std::uint8_t *out) const;
+};
+
+//: Every record of `rows` of them; throws as decode_shoeboxes does.
+std::vector<ShoeboxRecord> shoebox_records(const std::string &bytes,
+                                           std::size_t rows);
+
 //: Decode the `shoebox` column of a table read from a file.
 //:
 //: Throws if the blob does not parse exactly: a layout that consumes all but a

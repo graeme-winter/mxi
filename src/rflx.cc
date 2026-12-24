@@ -800,40 +800,87 @@ void write_column(hid_t group, const std::string &name, const Column &c,
   write_string_attribute(d.get(), "dials_type", kind->tag);
 }
 
+// One of the shoeboxes' arrays, every box's end to end, written a piece at a
+// time: gathered whole, with the boxes decoded and the column beside them,
+// mxi foreground's took four times the column's size. A piece is a whole
+// number of chunks (creation(), 65536 elements), so each is compressed once.
+template <typename T, typename Copy>
+void write_voxels(hid_t group, const std::string &name, hid_t type,
+                  const std::vector<ShoeboxRecord> &records, std::size_t total,
+                  const Copy &copy) {
+  constexpr std::size_t kPiece = 64 * 65536;
+  const std::vector<hsize_t> dims{total};
+  H space(H5Screate_simple(1, dims.data(), nullptr), H5Sclose);
+  H dcpl(creation(dims, type), H5Pclose);
+  H d(checked(H5Dcreate2(group, name.c_str(), type, space.get(), H5P_DEFAULT,
+                         dcpl.get(), H5P_DEFAULT),
+              "creating column " + name),
+      H5Dclose);
+  std::vector<T> piece, box;
+  piece.reserve(std::min(kPiece, total));
+  hsize_t at = 0;
+  const auto flush = [&]() {
+    if (piece.empty())
+      return;
+    const hsize_t count = piece.size();
+    H memory(H5Screate_simple(1, &count, nullptr), H5Sclose);
+    check(H5Sselect_hyperslab(space.get(), H5S_SELECT_SET, &at, nullptr, &count,
+                              nullptr),
+          "selecting in column " + name);
+    check(H5Dwrite(d.get(), type, memory.get(), space.get(), H5P_DEFAULT,
+                   piece.data()),
+          "writing column " + name);
+    at += count;
+    piece.clear();
+  };
+  for (const ShoeboxRecord &r : records) {
+    box.resize(r.n);
+    if (r.n > 0)
+      copy(r, box.data());
+    for (std::size_t k = 0; k < r.n;) {
+      const std::size_t n = std::min(r.n - k, kPiece - piece.size());
+      piece.insert(piece.end(), box.begin() + static_cast<std::ptrdiff_t>(k),
+                   box.begin() + static_cast<std::ptrdiff_t>(k + n));
+      k += n;
+      if (piece.size() == kPiece)
+        flush();
+    }
+  }
+  flush();
+}
+
 void write_shoeboxes(hid_t group, const Table::Opaque &opaque) {
-  Table holder;
-  holder.nrows = opaque.rows;
-  holder.set_opaque("shoebox", opaque);
-  const std::vector<Shoebox> boxes = decode_shoeboxes(holder);
+  const std::vector<ShoeboxRecord> records =
+      shoebox_records(opaque.bytes, opaque.rows);
   H g(checked(
           H5Gcreate2(group, "shoebox", H5P_DEFAULT, H5P_DEFAULT, H5P_DEFAULT),
           "creating the shoebox group"),
       H5Gclose);
   write_string_attribute(g.get(), "dials_type", "shoebox");
-  const hsize_t n = boxes.size();
+  const hsize_t n = records.size();
   std::vector<std::int32_t> bbox;
   std::vector<std::uint64_t> panel;
-  std::vector<float> data, background;
-  std::vector<std::uint8_t> mask;
-  for (const Shoebox &b : boxes) {
-    bbox.insert(bbox.end(), b.bbox, b.bbox + 6);
-    panel.push_back(static_cast<std::uint64_t>(b.panel));
-    data.insert(data.end(), b.data.begin(), b.data.end());
-    background.insert(background.end(), b.background.begin(),
-                      b.background.end());
-    mask.insert(mask.end(), b.mask.begin(), b.mask.end());
+  std::size_t total = 0;
+  for (const ShoeboxRecord &r : records) {
+    bbox.insert(bbox.end(), r.bbox, r.bbox + 6);
+    panel.push_back(static_cast<std::uint64_t>(r.panel));
+    total += r.n;
   }
-  const hsize_t m = data.size();
   write_dataset(g.get(), "bbox", {n, 6}, H5T_NATIVE_INT32, H5T_NATIVE_INT32,
                 bbox.data());
   write_dataset(g.get(), "panel", {n}, H5T_NATIVE_UINT64, H5T_NATIVE_UINT64,
                 panel.data());
-  write_dataset(g.get(), "shoebox_data", {m}, H5T_NATIVE_FLOAT,
-                H5T_NATIVE_FLOAT, data.data());
-  write_dataset(g.get(), "shoebox_background", {m}, H5T_NATIVE_FLOAT,
-                H5T_NATIVE_FLOAT, background.data());
-  write_dataset(g.get(), "shoebox_mask", {m}, H5T_NATIVE_UINT8,
-                H5T_NATIVE_UINT8, mask.data());
+  write_voxels<float>(g.get(), "shoebox_data", H5T_NATIVE_FLOAT, records, total,
+                      [](const ShoeboxRecord &r, float *out) {
+                        std::memcpy(out, r.data, 4 * r.n);
+                      });
+  write_voxels<float>(g.get(), "shoebox_background", H5T_NATIVE_FLOAT, records,
+                      total, [](const ShoeboxRecord &r, float *out) {
+                        std::memcpy(out, r.background, 4 * r.n);
+                      });
+  write_voxels<std::uint8_t>(
+      g.get(), "shoebox_mask", H5T_NATIVE_UINT8, records, total,
+      [](const ShoeboxRecord &r, std::uint8_t *out) { r.copy_mask(out); });
 }
 
 void write_table(hid_t file, const Table &table) {
