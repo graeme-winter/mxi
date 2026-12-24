@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 
 from mxeq import refl
+from mxeq.checks.refined import rotation_angle
 
 INDEX = os.environ.get("MXI_INDEX")
 REFINE = os.environ.get("MXI_REFINE")
@@ -111,8 +112,10 @@ def test_indexed_in_one_basis_then_each_sweeps_crystal_refined_apart(tmp_path):
     # Each sweep given carried through first, crystal-less (dials/dials#1029,
     # the default), each sweep's lattice after.
     assert [x["crystal"] for x in e["experiment"]] == [None, None, 0, 1]
-    r = b @ np.linalg.inv(a)
-    angle = np.degrees(np.arccos(np.clip((np.trace(r) - 1.0) / 2.0, -1.0, 1.0)))
+    # The turn between them apart from the cells' difference: b a^-1 holds both,
+    # and arccos of its trace reads 3 degrees of a cell 0.1 per cent larger, and
+    # nothing of one smaller.
+    angle = rotation_angle(b @ np.linalg.inv(a))
     assert angle < 0.1, angle
     lengths = [np.linalg.norm(np.linalg.inv(x), axis=1) for x in (a, b)]
     assert np.allclose(lengths[0], lengths[1], rtol=1e-3)
