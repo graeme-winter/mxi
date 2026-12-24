@@ -147,6 +147,69 @@ TEST(a_table_of_every_column_comes_back_to_the_same_bytes) {
     std::remove(scratch(f).c_str());
 }
 
+TEST(shoeboxes_past_one_written_piece_come_back_the_same) {
+  // The voxels are written 64 chunks of 65536 at a time: a small box, one
+  // crossing the first piece's end and the second's, an empty one, and a last
+  // -- with a version 1 record, its mask four bytes a voxel, among them.
+  std::string blob;
+  std::size_t rows = 0;
+  const auto add = [&](std::int32_t nx, std::int32_t ny, std::int32_t nz) {
+    Shoebox b;
+    b.bbox[1] = nx;
+    b.bbox[3] = ny;
+    b.bbox[5] = nz;
+    const std::size_t n = b.size();
+    b.data.resize(n);
+    b.mask.resize(n);
+    b.background.resize(n);
+    for (std::size_t k = 0; k < n; ++k) {
+      b.data[k] = static_cast<float>((k * 7 + rows) % 1000);
+      b.mask[k] = static_cast<std::uint8_t>((k + rows) % 6);
+      b.background[k] = static_cast<float>(k % 13) * 0.5f;
+    }
+    blob += encode_shoeboxes({b});
+    ++rows;
+  };
+  add(3, 4, 5);
+  add(210, 200, 210);
+  add(0, 4, 5);
+  {
+    // Version 1: panel, box, 1, data, mask as int32, background.
+    const std::int32_t head[7] = {0, 0, 2, 0, 1, 0, 1};
+    const float data[2] = {1.0f, 2.0f}, background[2] = {0.5f, 0.25f};
+    const std::int32_t mask[2] = {5, 3};
+    blob.append(reinterpret_cast<const char *>(head), sizeof head);
+    blob.push_back('\x01');
+    blob.append(reinterpret_cast<const char *>(data), sizeof data);
+    blob.append(reinterpret_cast<const char *>(mask), sizeof mask);
+    blob.append(reinterpret_cast<const char *>(background), sizeof background);
+    ++rows;
+  }
+  add(7, 3, 2);
+  Table t;
+  t.nrows = rows;
+  Table::Opaque column;
+  column.type = "Shoebox<>";
+  column.rows = rows;
+  column.bytes = blob;
+  t.set_opaque("shoebox", column);
+  const std::string path = scratch("pieces.rflx");
+  rflx::write(path, nullptr, &t, "mxi_tests");
+  const std::optional<Table> back = rflx::read_reflections(path);
+  std::remove(path.c_str());
+  check::is_true(back.has_value(), "the reflections read back");
+  const std::vector<Shoebox> want = decode_shoeboxes(t);
+  const std::vector<Shoebox> got = decode_shoeboxes(*back);
+  check::is_true(want.size() == rows && got.size() == rows, "every box");
+  for (std::size_t i = 0; i < rows && i < got.size(); ++i) {
+    check::is_true(got[i].size() == want[i].size() &&
+                       got[i].data == want[i].data &&
+                       got[i].mask == want[i].mask &&
+                       got[i].background == want[i].background,
+                   "box " + std::to_string(i) + " the same");
+  }
+}
+
 TEST(a_column_the_format_has_no_place_for_is_refused_by_name) {
   Table t;
   t.nrows = 1;
