@@ -302,7 +302,7 @@ add_library(mxi_profile OBJECT apps/mxi_profile.cc)
 target_link_libraries(mxi_profile PRIVATE mxi)
 target_compile_options(mxi_profile PRIVATE ${MXI_WARNINGS})
 
-# Each predicted reflection's foreground region, for dials.image_viewer (was
+# Each predicted reflection's foreground region, to see on the images (was
 # mxi_mask, whose name the mask editor took, 22 October).
 add_library(mxi_foreground OBJECT apps/mxi_foreground.cc)
 target_link_libraries(mxi_foreground PRIVATE mxi)

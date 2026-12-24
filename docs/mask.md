@@ -17,6 +17,8 @@ mxi find masked.rflx
 mxi-view strong.rflx          # the strong spots on the images
 mxi-view --max 20 strong.rflx # the darkest grey at 20 counts, held
 mxi-view --pixels strong.rflx # the spots' signal pixels, tinted
+mxi foreground refined.rflx --last-image 100 # the regions integration would use,
+mxi-view --pixels foreground.rflx            # as predicted, tinted
 ```
 
 `mxi-view` opens mxi-ui's image viewer on a file, in a window of its own; in
