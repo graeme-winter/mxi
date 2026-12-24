@@ -115,12 +115,17 @@ echo "  pytest -rs python/tests"
 
 # Others the tests read, set in this shell: a program from another build, or
 # data that is not this.
-others="$(env | sed -n 's/^\(MXI_[A-Z0-9_]*\)=.*/\1/p' | while read -r name; do
-  case "$name" in
-    MXI_TEST_DATA|MXI_NO_WINDOW_TESTS) ;;
-    *) grep -q "^export $name=" "$out/environment.sh" || echo "$name" ;;
-  esac
-done | sort)"
+# (No case inside $( ): macOS's bash 3.2 ends the substitution at a pattern's
+# closing parenthesis.)
+others=""
+for name in $(env | sed -n 's/^\(MXI_[A-Z0-9_]*\)=.*/\1/p' | sort); do
+  if [[ "$name" == MXI_TEST_DATA || "$name" == MXI_NO_WINDOW_TESTS ]]; then
+    continue
+  fi
+  if ! grep -q "^export $name=" "$out/environment.sh"; then
+    others="$others $name"
+  fi
+done
 if [[ -n "$others" ]]; then
   echo
   echo "Also set in this shell, and not by this; the tests may read them:"
