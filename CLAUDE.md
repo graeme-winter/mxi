@@ -467,14 +467,17 @@ Graeme's objection, and never built.
 * **Commits** are authored and committed as Graeme Winter
   <graeme.winter@gmail.com>, with `Co-Authored-By: Claude <noreply@anthropic.com>`,
   and a message that says what was found and how it was checked.
-* **Test data**: run `scripts/fetch-test-data.sh` (about 300 MB, from GitHub
+* **Test data**: run `scripts/setup_test_data.sh`, which fetches it, processes it
+  with the build's `mxi` into `test-data/ins10/processed/`, and prints the
+  `MXI_*` variables the tests read, written to `environment.sh` there to be
+  sourced. It fetches by `scripts/fetch-test-data.sh` (about 300 MB, from GitHub
   release assets of graeme-winter/mxi-test-data); files land in
   `test-data/<dataset>/` (or `$MXI_TEST_DATA/<dataset>/`), checksums pinned in
   the script, files already there and right not fetched again. `ins10` is
   ins10_1, the insulin sweep used throughout: its master, `_meta.h5` and data
-  file in one directory, so the master's links resolve -- point
-  `MXI_TEST_IMAGES` at `test-data/ins10/ins10_1.nxs`. `test-data/` is ignored
-  by git. A new dataset is a new release of that repository and an entry in the
+  file in one directory, so the master's links resolve -- `MXI_TEST_IMAGES`
+  is `test-data/ins10/ins10_1.nxs`. `test-data/` is ignored by git. A new
+  dataset is a new release of that repository and an entry in the fetching
   script's manifest; files in a published release are never replaced.
 * **Before a commit**: `clang-format --style=file -i` on every changed `.cc`,
   `.hh` and `.cu`, and none left out of format; GCC and Clang builds with no

@@ -409,7 +409,7 @@ that depends on strength and orientation.
   -- the fix taken out, or the bug put back -- before it is trusted; the commit
   messages record it. 440 C++ unit tests, some 1100 Python tests, and among
   those end-to-end tests on real images that run when the data are named
-  (`README.md`, "Tests"; `scripts/fetch-test-data.sh` fetches some).
+  (`README.md`, "Tests"; `scripts/setup_test_data.sh` makes most of it).
 * **The documents are tested too**: `python/tests/test_documents.py` fails on any
   path or program a document names that does not exist, and
   `python/tests/test_document_commands.py` on any option a command shown does

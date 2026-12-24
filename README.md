@@ -395,11 +395,23 @@ saying which, without them (`pytest -rs` lists the reasons).
 in it -- `MXI_FIND`, `MXI_INTEGRATE` and the like, each from the build's link
 to `mxi` for that command, unless set apart.
 
-`scripts/fetch-test-data.sh` fetches a small real data set, some 300 MB, from
-[mxi-test-data](https://github.com/graeme-winter/mxi-test-data)'s releases,
-its checksums verified: 300 images of cubic insulin, 30 degrees, the detector's
-central 4M, into `test-data/ins10/` (or `$MXI_TEST_DATA/ins10/`). It is enough
-for most of the tests, and to try mxi on. The data:
+`scripts/setup_test_data.sh` does it all: fetches a small real data set,
+processes it with the build's `mxi`, and prints the variables and the command
+that sets them:
+
+```sh
+scripts/setup_test_data.sh                 # --build DIR, for one not in build/
+. test-data/ins10/processed/environment.sh
+pytest -rs python/tests
+```
+
+The data set is 300 images of cubic insulin, 30 degrees, the detector's central
+4M, some 300 MB from
+[mxi-test-data](https://github.com/graeme-winter/mxi-test-data)'s releases, into
+`test-data/ins10/` (or `$MXI_TEST_DATA/ins10/`); `scripts/fetch-test-data.sh`
+fetches it alone, its checksums verified, to try mxi on. Run the script again
+after a build that changes what mxi writes. It sets all but the two lattices',
+the small molecule's and dials.import's:
 
 | variable | what | for |
 |---|---|---|
@@ -413,20 +425,8 @@ for most of the tests, and to try mxi on. The data:
 | `MXI_TEMPLATE_EXPT` | an experiment list to borrow geometry from | the spot finder's scan range |
 | `MXI_DIALS_IMPORTED` | dials.import's `imported.expt`, with `MXI_TEST_IMAGES` | import against DIALS |
 
-For example, from mxi's own steps on that data set:
-
-```sh
-scripts/fetch-test-data.sh
-mxi process test-data/ins10/ins10_1.nxs
-mxi convert refined.rflx                   # refined.expt, refined.refl
-mxi convert symmetrized.rflx               # symmetrized.expt, symmetrized.refl
-export MXI_BUILD=$HOME/git/mxi/build
-export MXI_POSTREFINE_EXPT=$PWD/refined.expt MXI_POSTREFINE_REFL=$PWD/refined.refl
-export MXI_TEST_EXPT=$MXI_POSTREFINE_EXPT MXI_TEST_REFL=$MXI_POSTREFINE_REFL
-export MXI_SCALE_EXPT=$PWD/symmetrized.expt MXI_SCALE_REFL=$PWD/symmetrized.refl
-export MXI_SYMMETRY_DATA=$PWD/integrated.rflx
-pytest -rs python/tests
-```
+Some of the tests' limits are for that sweep, and another may fail them with
+nothing wrong.
 
 mxi-ui's window tests need a display -- a desktop, or xvfb -- and are skipped
 where `MXI_NO_WINDOW_TESTS` is set, as the release builds set it.
