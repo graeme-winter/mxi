@@ -319,7 +319,7 @@ The options most often wanted -- every option of every command is in
 | `mxi verify` | how much of what each lattice predicts was seen: every reflection predicted to the indexed spots' resolution, against the spots indexed, by shell |
 | `mxi profile` | the profile model estimated from strong spots, and how much of each spot it holds |
 | `mxi residuals` | refinement's residuals by resolution, detector module, or anything else |
-| `mxi foreground` | shoeboxes marking the integration region, for dials.image_viewer |
+| `mxi foreground` | shoeboxes marking the integration region, for `mxi-view --pixels` or dials.image_viewer |
 | `mxi grid` | spot density in Kabsch's frame, and spot widths across the detector |
 | `mxi forward` | the model rendered onto the pixels, against the data |
 | `mxi background` | the robust background fitted to pixel values |

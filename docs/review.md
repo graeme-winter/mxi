@@ -147,7 +147,7 @@ build directory each command's old name, `"mxi_find"`, is a link to `mxi`, which
 the tests run them so; they are not installed. Eight commands are for looking at
 a step rather than doing it, listed apart by `mxi help`: `mxi profile`
 estimates the profile model, `mxi foreground` marks each reflection's
-foreground for dials.image_viewer, `mxi grid` and `mxi forward` show spots in
+foreground for `mxi-view --pixels`, `mxi grid` and `mxi forward` show spots in
 Kabsch space and rendered onto the pixels, `mxi residuals` decomposes centroid
 residuals, `mxi background` fits backgrounds to given pixels, and `mxi
 readtest` times reading; and `mxi verify` says how much of what each lattice

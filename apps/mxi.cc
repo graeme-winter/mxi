@@ -102,7 +102,7 @@ const Command kCommands[] = {
      "how much of what each lattice predicts was seen", true},
     {"profile", mxi_profile_main, "the profile model, estimated", true},
     {"foreground", mxi_foreground_main,
-     "each reflection's foreground, for dials.image_viewer", true},
+     "each reflection's foreground, to see on the images", true},
     {"background", mxi_background_main, "backgrounds fitted to given pixels",
      true},
     {"forward", mxi_forward_main, "spots rendered onto the pixels", true},

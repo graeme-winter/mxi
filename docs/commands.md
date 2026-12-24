@@ -30,7 +30,7 @@ programs do and why; this says what each takes. Every command also takes
 | [`mxi max`](#mxi-max) | the largest count, and whether it fits 16 bits |
 | [`mxi verify`](#mxi-verify) | how much of what each lattice predicts was seen |
 | [`mxi profile`](#mxi-profile) | the profile model, estimated |
-| [`mxi foreground`](#mxi-foreground) | each reflection's foreground, for dials.image_viewer |
+| [`mxi foreground`](#mxi-foreground) | each reflection's foreground, to see on the images |
 | [`mxi background`](#mxi-background) | backgrounds fitted to given pixels |
 | [`mxi forward`](#mxi-forward) | spots rendered onto the pixels |
 | [`mxi grid`](#mxi-grid) | spots in Kabsch space |
@@ -804,21 +804,24 @@ Estimate the Gaussian profile model from the strong spots' shoeboxes.
 
 ## mxi foreground
 
-each reflection's foreground, for dials.image_viewer.
+each reflection's foreground, to see on the images.
 
 ```
-usage: mxi foreground [options] EXPT [REFL]
+usage: mxi foreground [options] FILE.rflx | EXPT [REFL]
   -j, --threads N   threads for everything this does in parallel; 0, every
                     core this job may use (0)
 
-Predict reflections and mark the n-sigma region of each in its mask,
-for dials.image_viewer. Pixel values are left at zero.
+Predict each lattice's reflections and mark the n-sigma region of each
+in its mask, for mxi-view --pixels or dials.image_viewer. Pixel values
+are left at zero.
 
-  -o FILE           where to write (masked.refl)
+  -o FILE           where to write (foreground.rflx); or, naming a
+                    .refl, the DIALS pair
+  --output-expt F --output-refl F   the DIALS pair, each half named
   --n-sigma N       the foreground spans plus and minus N sigma (3)
   --box-scale S     the box is S times wider than the foreground on the
                     detector, to hold background (2)
-  --sigma-b B --sigma-m M   use these instead of estimating from REFL
+  --sigma-b B --sigma-m M   use these instead of estimating them
   --d-min D         resolution limit for prediction
   --shape dials|box|ellipsoid   dials is DIALS's rule, integration's
                     default: a circle in eps1 and eps2 judged at each
