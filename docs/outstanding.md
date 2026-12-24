@@ -9,7 +9,7 @@ where something is missing. Every open item was checked against the code and the
 history on 20 October: four closed, nine rewritten to what is now true. On 23
 December, reading the documents against the code: 4 and 63, resolved in 1.3.3,
 moved to "Closed"; 52 and 53, paused and never closed, out of it; 34, 35, 49 and
-106 brought up to date; 107 and 108 new (107 closed the next day).
+106 brought up to date; 107 and 108 new (both closed the next day).
 
 ## Integration
 
@@ -471,14 +471,6 @@ moved to "Closed"; 52 and 53, paused and never closed, out of it; 34, 35, 49 and
 
 ## Infrastructure
 
-* **108.** **tests -- two fail on `scripts/fetch-test-data.sh`'s ins10**, named
-  as the README names it, and so skip in the release builds unseen.
-  `test_anomalous.py` wants the same number of unique reflections with
-  `--anomalous` as without: 7175 and 7173 since a pair that disagrees is
-  rejected whole (1.3.4). `test_gpu_fit.py` wants `profile.failure` 8 wherever the
-  CPU says 4, 5 or 7: the device's path now gives 5 itself for 767 of the 768
-  wholly in a gap, and 8 for one. The tests to be brought up to date, and why
-  that one differs to be seen. Found 23 December.
 * **109.** **correctness -- mxi profile, grid and forward pool every sweep's
   spots under the first experiment.** Right for one lattice. ins10 imported with
   `--split 2` and refined as two sweeps: sigma_b 0.0381 degrees, where each alone
@@ -677,6 +669,17 @@ mxi integrate and mxi scale, leaves the reflections out to test it: on insulin,
 
 ## Closed
 
+* **108.** **Closed, 24 December: two tests that failed on
+  `scripts/fetch-test-data.sh`'s ins10**, and skip where the data variables are
+  not set, as in the release builds. Both wanted what had changed on purpose.
+  `test_anomalous.py`: the same number of unique reflections with `--anomalous`
+  as without, where a pair that disagrees has been rejected whole since 1.3.4 --
+  7175 and 7173 of 7178 on Linux, while on Graeme's Mac the two agreed. Now each
+  run's count against its own table. `test_gpu_fit.py`: `profile.failure` 8 from the device's
+  path wherever the CPU says 4, 5 or 7, where a reflection wholly in a gap has
+  been 5 on both since 14 November. The one of ins10's 768 that is 8 is not
+  wholly in one: twelve of its foreground pixels are measured, and its profile
+  is zero on all twelve, which only the fit can say.
 * **107.** **Closed, 24 December: mxi foreground on a `.rflx` predicted
   nothing.** It took the list's first experiment, in mxi's own files the sweep's
   crystal-less one. Every lattice now, each with its own profile model. It also
