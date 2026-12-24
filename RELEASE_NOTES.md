@@ -15,7 +15,19 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
   on the device"); MXI_GPU_STAGE0, MXI_GPU_STAGE2 and MXI_GPU_FUSED choose among
   those, so they now want it.
 
+**Changes commands**
+- mxi foreground writes foreground.rflx by default, for mxi-view --pixels, where
+  it wrote masked.refl; -o NAME.refl writes the DIALS pair, foreground.expt with
+  it. (masked.rflx is where mxi-view saves a mask.)
+
 **Fixed**
+- mxi foreground given a .rflx predicted nothing: it took the sweep's own
+  experiment, which has no crystal. Every lattice of the file is marked now, each
+  with its own profile model; and a scan not starting at image 1 whole, not only
+  its images below its count.
+- Writing a .rflx with shoeboxes holds them once, not four times over: mxi
+  foreground on 300 images 1.2 GB at its peak, not 4.3.
+- mxi-view called a one-lattice file's layers "Lattice 2".
 - The commands' help: options damaged (mxi find --gpu-force, mxi integrate -o),
   usage lines with -j in the middle of them, mxi foreground's --box-scale said to
   be 1.9 (2 since 1.3.3), and the .rflx each command takes, not only the pair.
