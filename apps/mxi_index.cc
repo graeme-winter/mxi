@@ -1,9 +1,9 @@
-// mxi_index: index a strong spot list against an imported experiment.
+// mxi index: index a strong spot list against an imported experiment.
 //
-//   mxi_index imported.expt strong.refl [options]
+//   mxi index strong.rflx                       -> indexed.rflx
 //
-// Writes indexed.expt and indexed.refl, so the result can be compared against
-// DIALS' own with `mxeq check indexed`.
+// Or the DIALS pair in, and with -o indexed.refl out, so that the result can be
+// compared against DIALS' own with `mxeq check indexed`.
 
 #include <algorithm>
 #include <cctype>
@@ -403,9 +403,10 @@ int run_index(int argc, char **argv) {
     return 2;
   }
   if (args.positional.size() != 2) {
-    mxi::eprint("mxi index: expected an .expt and a .refl, got %zu file "
-                "arguments\n",
-                args.positional.size());
+    mxi::eprint(
+        "mxi index: expected a .rflx, or an .expt and a .refl, got %zu file "
+        "arguments\n",
+        args.positional.size());
     usage();
     return 2;
   }

@@ -620,7 +620,7 @@ def report(
             if s.suggested is not None:
                 lines.append(
                     f"    suggested: {s.suggested:.4f} deg, where their median bias is zero"
-                    f" -- to try, mxi_integrate --sigma-m {s.suggested:.4f}"
+                    f" -- to try, mxi integrate --sigma-m {s.suggested:.4f}"
                 )
             if s.note:
                 lines.append(f"    ({s.note})")

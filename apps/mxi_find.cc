@@ -1,9 +1,9 @@
-// mxi_find: spot finding, the first step after import -- each image
+// mxi find: spot finding, the first step after import -- each image
 // thresholded, on the CPU or a GPU, the signal pixels grouped in three
 // dimensions, and the spots written as a reflection table (docs/spots.md).
 //
-//   mxi_import /data/ins10_1_master.h5
-//   mxi_find imported.rflx --gpu
+//   mxi import /data/ins10_1_master.h5
+//   mxi find imported.rflx --gpu
 //
 // The threshold (src/dext.{hh,cc}, and the device kernels after it) is the
 // extended dispersion threshold, DIALS's default; the grouping, the centroids

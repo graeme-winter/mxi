@@ -1,8 +1,8 @@
-// mxi_combine: several runs' files joined into one, to be taken on together --
+// mxi combine: several runs' files joined into one, to be taken on together --
 // data sets processed separately, then symmetry and scaling over them all.
 //
-//   mxi_combine a/integrated.rflx b/integrated.rflx -o combined.rflx
-//   mxi_symmetry combined.rflx && mxi_scale symmetrized.rflx
+//   mxi combine a/integrated.rflx b/integrated.rflx -o combined.rflx
+//   mxi symmetry combined.rflx && mxi scale symmetrized.rflx
 //
 // Each input's models are appended and every reference to them offset, its
 // reflections renumbered to their experiments in the whole (src/combine.hh):

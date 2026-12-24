@@ -183,9 +183,9 @@ def build_parser() -> argparse.ArgumentParser:
     rs = sub.add_parser(
         "residuals",
         help="an HTML report of how well positions were predicted, from "
-        "mxi_integrate's xyzres.px columns",
+        "mxi integrate's xyzres.px columns",
     )
-    rs.add_argument("path", help="an integrated.refl written by mxi_integrate")
+    rs.add_argument("path", help="an integrated.refl written by mxi integrate")
     rs.add_argument("-o", "--output", default="residuals.html", help="where to write")
     rs.add_argument(
         "--least-signal",
@@ -214,7 +214,7 @@ def build_parser() -> argparse.ArgumentParser:
     ex.add_argument("--sample", type=int, default=20000)
 
     pl = sub.add_parser(
-        "profiles", help="draw the reference profiles mxi_integrate learned"
+        "profiles", help="draw the reference profiles mxi integrate learned"
     )
     pl.add_argument("path", help="what --save-profiles wrote")
     pl.add_argument(
@@ -281,7 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     at = sub.add_parser(
         "attenuation",
         help="each scaled observation good or attenuated, from its equivalents and its "
-        "background together, attenuation only lowering: the flags for mxi_scale's next round",
+        "background together, attenuation only lowering: the flags for mxi scale's next round",
     )
     at.add_argument("expt", help="the scaled experiments")
     at.add_argument("refl", help="the scaled reflections")
@@ -291,7 +291,7 @@ def build_parser() -> argparse.ArgumentParser:
     at.add_argument(
         "--apply-to",
         default=None,
-        help="mxi_scale's input, to write with the flags applied",
+        help="mxi scale's input, to write with the flags applied",
     )
     at.add_argument(
         "--next", default="next.refl", help="where --apply-to writes (next.refl)"
@@ -548,14 +548,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="where profile fitting fails: an integrated table's profile.failure, "
         "counted by reason and binned by scan, zeta, box size, detector place",
     )
-    fl.add_argument("refl", help="an integrated table from mxi_integrate")
+    fl.add_argument("refl", help="an integrated table from mxi integrate")
     fl.add_argument(
         "--code", type=int, default=None, help="one reason only, by its code"
     )
 
     ce = sub.add_parser(
         "compare-expt",
-        help="two experiment lists' models side by side: mxi_import's against "
+        help="two experiment lists' models side by side: mxi import's against "
         "dials.import's, say -- each line the same or by how much it differs",
     )
     ce.add_argument("first", help="an experiment list")

@@ -76,7 +76,7 @@ def gather(table: refl.ReflectionTable, least_signal: float):
     """The rows worth plotting, and what to plot them against."""
     if "xyzres.px.value" not in table.columns:
         raise ValueError(
-            "no xyzres.px.value: this table was not written by an mxi_integrate "
+            "no xyzres.px.value: this table was not written by an mxi integrate "
             "new enough to record position residuals"
         )
     r = table.columns["xyzres.px.value"]

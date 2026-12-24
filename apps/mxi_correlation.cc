@@ -1,4 +1,4 @@
-// mxi_correlation: intensity-based clustering of isomorphous data sets, as
+// mxi correlation: intensity-based clustering of isomorphous data sets, as
 // dials.correlation_matrix (Thompson et al. 2025). Stage 1: the sigma-weighted
 // correlation of every pair of data sets and its effective sample size, from
 // a scaled file whose lattices are each a data set (docs/correlation.md).

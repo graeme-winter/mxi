@@ -1,6 +1,6 @@
-// mxi_forward: render the model onto the pixels and compare it with the data.
+// mxi forward: render the model onto the pixels and compare it with the data.
 //
-//   mxi_forward refined.expt refined.refl --out forward.txt
+//   mxi forward refined.rflx --out forward.txt
 //
 // For each strong spot, the model is integrated over the same pixels, the same
 // images and the same mask as the observation, and both are reduced the same
@@ -69,7 +69,7 @@ int run_forward(int argc, char **argv) {
     return 2;
   }
   if (args.positional.size() != 2) {
-    mxi::eprint("mxi forward: expected an .expt and a .refl\n");
+    mxi::eprint("mxi forward: expected a .rflx, or an .expt and a .refl\n");
     usage(argv[0]);
     return 2;
   }

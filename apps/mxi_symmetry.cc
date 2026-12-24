@@ -1,4 +1,4 @@
-// mxi_symmetry: the Laue group and space group of one sweep's integrated
+// mxi symmetry: the Laue group and space group of one sweep's integrated
 // data, and the data reindexed into it -- as dials.symmetry does. The lattice's
 // metric symmetry by Le Page's method; each element and each subgroup scored
 // as Evans (2011); screw axes from the absences.
@@ -173,7 +173,8 @@ int run_symmetry(int argc, char **argv) {
   }
   // -j/--threads: set by the parser, as for every command (args.cc).
   if (args.positional.size() != 2) {
-    mxi::eprint("mxi symmetry: expected an .expt and a .refl, got %zu files\n",
+    mxi::eprint("mxi symmetry: expected a .rflx, or an .expt and a .refl, got "
+                "%zu files\n",
                 args.positional.size());
     usage();
     return 2;

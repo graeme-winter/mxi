@@ -1,6 +1,6 @@
-// mxi_residuals: decompose centroid residuals radially and tangentially.
+// mxi residuals: decompose centroid residuals radially and tangentially.
 //
-//   mxi_residuals refined.expt refined.refl
+//   mxi residuals refined.rflx
 //
 // Why radial and tangential rather than x and y: a detector distance error, a
 // wrong pixel size and a mis-modelled absorption depth are all radial, while a
@@ -80,7 +80,8 @@ int run_residuals(int argc, char **argv) {
     return 2;
   }
   if (args.positional.size() != 2) {
-    mxi::eprint("mxi residuals: expected an .expt and a .refl, got %zu file "
+    mxi::eprint("mxi residuals: expected a .rflx, or an .expt and a .refl, got "
+                "%zu file "
                 "arguments\n",
                 args.positional.size());
     return 2;

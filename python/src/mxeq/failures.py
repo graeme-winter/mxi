@@ -58,7 +58,7 @@ def analyse(path: str, code: int | None = None) -> str:
     c = t.columns
     if "profile.failure" not in c:
         raise ValueError(
-            f"{path} has no profile.failure: integrate with a newer mxi_integrate"
+            f"{path} has no profile.failure: integrate with a newer mxi integrate"
         )
     why = np.asarray(c["profile.failure"]).ravel().astype(int)
     lines = [f"{path}: {t.nrows} reflections"]

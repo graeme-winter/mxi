@@ -247,7 +247,7 @@ def compare(
             + (
                 ""
                 if o.flagged_overloaded
-                else " (none flagged; mxi_integrate never sets the flag)"
+                else " (none flagged; mxi integrate never sets the flag)"
             )
         )
     lines.append("")

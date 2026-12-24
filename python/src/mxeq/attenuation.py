@@ -184,7 +184,7 @@ def load_and_judge(expt_path: str, refl_path: str, **options) -> Judged:
     ):
         if name not in c:
             raise ValueError(
-                f"{refl_path} has no {name}: a scaled table of mxi_integrate's is wanted"
+                f"{refl_path} has no {name}: a scaled table of mxi integrate's is wanted"
             )
     flags = np.asarray(c["flags"]).astype(np.int64)
     # Every observation scaling considered -- those its own outlier test
@@ -308,7 +308,7 @@ def apply_to(
         np.asarray(scaled.columns["miller_index"]).reshape(-1, 3),
     ):
         raise ValueError(
-            f"{target_path}'s rows are not the scaled table's: give the table mxi_scale scaled"
+            f"{target_path}'s rows are not the scaled table's: give the table mxi scale scaled"
         )
     flags = np.asarray(t.columns["flags"]).astype(np.int64).copy()
     rows = j.rows[j.flagged]

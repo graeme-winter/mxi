@@ -1,4 +1,4 @@
-// mxi_max: the largest count on any valid pixel of a series, and whether it
+// mxi max: the largest count on any valid pixel of a series, and whether it
 // would fit in 16 bits.
 //
 // Metal's threshold takes 16-bit frames only, Apple's GPUs having no double
@@ -6,8 +6,8 @@
 // kept down for radiation damage, never come near 65535. If no valid pixel of
 // a series reaches 0xFFFD -- the values above it the 16-bit markers -- its
 // frames can be narrowed to 16 bits and thresholded on the GPU,
-// mxi_find --gpu --gpu-force, losing nothing. This says whether that is so: it
-// reads and decompresses every frame on every core, as mxi_readtest does, and
+// mxi find --gpu --gpu-force, losing nothing. This says whether that is so: it
+// reads and decompresses every frame on every core, as mxi readtest does, and
 // takes the largest value that is not a marker: max() - 1 a bad pixel, max() a
 // tile join, in the pixel's width.
 

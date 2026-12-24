@@ -1,6 +1,6 @@
-// mxi_refine: refine the experimental model against indexed spot centroids.
+// mxi refine: refine the experimental model against indexed spot centroids.
 //
-//   mxi_refine indexed.expt indexed.refl
+//   mxi refine indexed.rflx                    -> refined.rflx
 
 #include <chrono>
 #include <cmath>
@@ -401,9 +401,10 @@ int run_refine(int argc, char **argv) {
     return 2;
   }
   if (args.positional.size() != 2) {
-    mxi::eprint("mxi refine: expected an .expt and a .refl, got %zu file "
-                "arguments\n",
-                args.positional.size());
+    mxi::eprint(
+        "mxi refine: expected a .rflx, or an .expt and a .refl, got %zu file "
+        "arguments\n",
+        args.positional.size());
     usage();
     return 2;
   }
