@@ -727,6 +727,31 @@ def test_several_lattices_a_colour_each(strong):
         root.destroy()
 
 
+def test_one_lattice_beside_its_sweeps_own_experiment_is_not_the_second(strong):
+    # mxi writes the sweep's own experiment with a null crystal, not without
+    # the key: counted as a lattice, the one lattice's layers were "Lattice 2".
+    import json
+
+    doc = json.load(open(strong / "indexed.expt"))
+    assert len(doc["experiment"]) == 2
+    doc["experiment"][0]["crystal"] = None
+    json.dump(doc, open(strong / "null.expt", "w"))
+    run = subprocess.run(
+        [MXI, "convert", "null.expt", "indexed.refl", "-o", "null.rflx"],
+        capture_output=True,
+        text=True,
+        cwd=strong,
+    )
+    assert run.returncode == 0, run.stderr
+    root, v = open_viewer(strong / "null.rflx")
+    try:
+        assert not v._has_crystal(0) and v._has_crystal(1)
+        labels = [label for _key, label, _colour in v.styles[0]]
+        assert labels and not any(label.startswith("Lattice") for label in labels)
+    finally:
+        root.destroy()
+
+
 def test_the_scan_slider_through_the_sweeps_images(strong, monkeypatch):
     # Graeme: a slider, not the number box, to see where the image is among
     # all the sweep's, under the toolbar. Its range the sweep's; moved,

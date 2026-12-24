@@ -574,7 +574,8 @@ class Viewer:
 
     def _has_crystal(self, experiment):
         try:
-            return "crystal" in self.document["experiment"][experiment]
+            # A sweep's own experiment has the key and null for it.
+            return self.document["experiment"][experiment].get("crystal") is not None
         except (KeyError, IndexError, TypeError):
             return False
 
