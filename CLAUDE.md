@@ -143,7 +143,7 @@ measured and left as a bench (`docs/gpu.md`). Then the documents reviewed agains
 the code and a run of mxi-test-data's ins10: what was found is in the commits of
 23 December; `python/tests/test_documents.py` now checks every document, where
 it had a list kept by hand; items 107 to 109 opened, 107 (`mxi foreground` on a
-`.rflx`) closed the next day.
+`.rflx`) and 108 (two tests out of date) closed the next day.
 
 **1 December, since 1.3.4: the trusted range applied** (github.com/graeme-winter/mxi/issues/1;
 `docs/integration.md`, "Overloads"; `docs/outstanding.md` 7 closed, 104
