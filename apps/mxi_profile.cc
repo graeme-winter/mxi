@@ -1,10 +1,11 @@
-// mxi_profile: estimate the Gaussian profile model from indexed strong spots.
+// mxi profile: estimate the Gaussian profile model from indexed strong spots.
 //
-//   mxi_profile refined.expt refined.refl
+//   mxi profile refined.rflx
 //
-// The reflection table must carry its shoeboxes, which is what dials.find_spots
-// writes and what this package now preserves. A table whose shoeboxes have been
-// stripped cannot be used: the estimate is made from the pixels.
+// The reflections must carry their shoeboxes, which mxi find writes, as
+// dials.find_spots does, and the steps to mxi refine keep. A table whose
+// shoeboxes have been stripped cannot be used: the estimate is made from the
+// pixels.
 
 #include <cmath>
 #include <cstdio>
@@ -70,7 +71,7 @@ int run_profile(int argc, char **argv) {
     return 2;
   }
   if (args.positional.size() != 2) {
-    mxi::eprint("mxi profile: expected an .expt and a .refl\n");
+    mxi::eprint("mxi profile: expected a .rflx, or an .expt and a .refl\n");
     usage(argv[0]);
     return 2;
   }

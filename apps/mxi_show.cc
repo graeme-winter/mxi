@@ -1,4 +1,4 @@
-// mxi_show: the state of processing a file holds (docs/output.md) -- its
+// mxi show: the state of processing a file holds (docs/output.md) -- its
 // models, its reflections by what has been done to them, and the summary each
 // program left in it, in the order they ran -- as dials.show shows models, and
 // more.

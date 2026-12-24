@@ -1,4 +1,4 @@
-// mxi_background: fit backgrounds to pixel values read from a file.
+// mxi background: fit backgrounds to pixel values read from a file.
 //
 // One shoebox per line: the pixel counts, whitespace separated. Prints one
 // fitted background per line. It exists so the C++ the pipeline will use can

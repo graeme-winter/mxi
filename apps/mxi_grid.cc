@@ -1,6 +1,6 @@
-// mxi_grid: spots in Kabsch space, next to an average of their neighbours.
+// mxi grid: spots in Kabsch space, next to an average of their neighbours.
 //
-//   mxi_grid refined.expt refined.refl --out grids.txt
+//   mxi grid refined.rflx --out grids.txt
 //
 // Writes, for each chosen spot, its own density on the grid and the average of
 // the spots nearest it on the detector, so the two can be looked at together.
@@ -82,7 +82,7 @@ int run_grid(int argc, char **argv) {
     return 2;
   }
   if (args.positional.size() != 2) {
-    mxi::eprint("mxi grid: expected an .expt and a .refl\n");
+    mxi::eprint("mxi grid: expected a .rflx, or an .expt and a .refl\n");
     usage(argv[0]);
     return 2;
   }

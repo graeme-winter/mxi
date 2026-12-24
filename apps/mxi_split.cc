@@ -1,11 +1,11 @@
-// mxi_split: a file's data sets apart, each into a file of its own -- or the
+// mxi split: a file's data sets apart, each into a file of its own -- or the
 // ones named into one -- to be processed or judged alone.
 //
-//   mxi_split scaled.rflx                       # split_0.rflx, split_1.rflx,
-//   ... mxi_split scaled.rflx --experiments 0,3 -o two.rflx
+//   mxi split scaled.rflx                       -> split_0.rflx, split_1.rflx
+//   mxi split scaled.rflx --experiments 0,3 -o two.rflx
 //
 // Each data set goes with its crystal-less sweep experiment, if it has one,
-// and its reflections renumbered (src/combine.hh), as mxi_correlation's
+// and its reflections renumbered (src/combine.hh), as mxi correlation's
 // clusters are written.
 
 #include <cstdint>

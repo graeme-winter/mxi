@@ -1,4 +1,4 @@
-// mxi_readtest: how fast an NXmx series can be read and decompressed, apart
+// mxi readtest: how fast an NXmx series can be read and decompressed, apart
 // from everything a program then does with the pixels.
 //
 // Integration's frame reading on 32 threads fetched at 1.00 times the wall --

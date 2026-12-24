@@ -1,4 +1,4 @@
-// mxi_import: an experiment list from an NXmx HDF5 master file, as
+// mxi import: an experiment list from an NXmx HDF5 master file, as
 // dials.import writes it, so that the chain needs nothing of DIALS's. What the
 // file gets wrong or leaves out, the overrides say.
 

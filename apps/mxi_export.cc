@@ -1,4 +1,4 @@
-// mxi_export: an unmerged MTZ, as dials.export writes one -- the design and
+// mxi export: an unmerged MTZ, as dials.export writes one -- the design and
 // its sources in DIALS are docs/export.md.
 
 #include <cstdint>

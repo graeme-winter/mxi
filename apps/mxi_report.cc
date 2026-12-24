@@ -1,4 +1,4 @@
-// mxi_report: an HTML report of how a file's data were processed and what came
+// mxi report: an HTML report of how a file's data were processed and what came
 // of it (docs/output.md) -- each step the processing's summary records, its
 // figures typeset and its tables drawn, after dials.scale's report. Plotly is
 // loaded from its CDN, as dials.scale's and mxeq's reports load it: the report

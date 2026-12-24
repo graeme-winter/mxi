@@ -1,16 +1,16 @@
-// mxi_integrate: summation integration on real images.
+// mxi integrate: summation integration on real images.
 //
-//   mxi_integrate integrated.expt master.nxs -o mine.refl --d-min 2.0
-//   mxi_integrate ... --save-shoeboxes            # keep the pixels and the
-//   mask
+//   mxi integrate refined.rflx --d-min 2.0        -> integrated.rflx
+//   mxi integrate refined.rflx --save-shoeboxes   # keep the pixels and mask
 //
 // Predicts, builds each reflection's measurement box, fills it from the
-// images, fits the background and sums the foreground. The output is a DIALS
-// reflection table, so `dials.show`, `dials.image_viewer` and the scaler all
-// read it, and `intensity.sum.value` can be compared with DIALS' own directly.
+// images, fits the background and sums the foreground. The table's columns are
+// DIALS's: with -o NAME.refl, or by `mxi convert`, `dials.show`,
+// `dials.image_viewer` and dials.scale read it, and `intensity.sum.value` can
+// be compared with DIALS' own directly.
 //
 // --save-shoeboxes keeps the pixels and the mask in the table, as
-// mxi_foreground does. They are large -- a megabyte per hundred reflections --
+// mxi foreground does. They are large -- a megabyte per hundred reflections --
 // and they are the difference between "the intensity is wrong" and "the
 // intensity is wrong because the mask is here and the spot is there".
 
@@ -1070,8 +1070,8 @@ int run_integrate(int argc, char **argv) {
     return 2;
   }
   if (args.positional.empty() || args.positional.size() > 2) {
-    mxi::eprint("mxi integrate: expected an .expt and optionally a .refl of "
-                "indexed reflections\n");
+    mxi::eprint("mxi integrate: expected a .rflx, or an .expt and "
+                "optionally a .refl of indexed reflections\n");
     usage(argv[0]);
     return 2;
   }
@@ -1321,10 +1321,10 @@ int run_integrate(int argc, char **argv) {
           sources[l] = "the profile block of the .expt";
         }
         if (!(lb > 0.0) || !(lm > 0.0)) {
-          mxi::eprint("mxi integrate: no profile model. Give a .refl of "
-                      "strong spots with shoeboxes to estimate it from, or "
-                      "--sigma-b and --sigma-m, or an .expt that carries a "
-                      "profile block.\n");
+          mxi::eprint("mxi integrate: no profile model. Give mxi refine's "
+                      ".rflx, or a .refl of strong spots with shoeboxes, to "
+                      "estimate it from; or --sigma-b and --sigma-m; or an "
+                      "experiment list that carries a profile block.\n");
           return 1;
         }
         lattice_masks[l].sigma_d = lb;

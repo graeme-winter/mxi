@@ -1,6 +1,6 @@
-// mxi_untrusted: each image set's untrusted regions, listed, set from a mask
-// file, or cleared -- the shapes mxi_view draws (src/untrusted.hh), written
-// into the experiment list where every later program finds them. mxi_view
+// mxi untrusted: each image set's untrusted regions, listed, set from a mask
+// file, or cleared -- the shapes mxi-view draws (src/untrusted.hh), written
+// into the experiment list where every later program finds them. mxi-view
 // calls it to save; on its own it applies a mask kept from before to another
 // run's sweeps, with no window.
 

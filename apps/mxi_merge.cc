@@ -1,4 +1,4 @@
-// mxi_merge: a merged MTZ from scaled data, as dials.merge writes one (DIALS'
+// mxi merge: a merged MTZ from scaled data, as dials.merge writes one (DIALS'
 // dials/command_line/merge.py and dials/algorithms/merging/, read 26
 // November): IMEAN and its multiplicity; with Friedel mates apart, I(+) and
 // I(-) and theirs; French and Wilson's amplitudes, F, F(+), F(-), and DANO;

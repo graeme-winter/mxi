@@ -1,9 +1,9 @@
-// mxi_convert: between .rflx (docs/rflx.md) and the DIALS pair, .expt and
+// mxi convert: between .rflx (docs/rflx.md) and the DIALS pair, .expt and
 // .refl, its direction from what it is given.
 //
-//   mxi_convert indexed.expt indexed.refl     -> indexed.rflx
-//   mxi_convert indexed.rflx                  -> indexed.expt, indexed.refl
-//   mxi_convert indexed.rflx -o other.rflx    -> a .rflx rewritten
+//   mxi convert indexed.expt indexed.refl     -> indexed.rflx
+//   mxi convert indexed.rflx                  -> indexed.expt, indexed.refl
+//   mxi convert indexed.rflx -o other.rflx    -> a .rflx rewritten
 //
 // The experiment list goes through as the JSON tree it is -- never made into
 // mxi's models -- so what mxi does not model, profiles and scaling models and

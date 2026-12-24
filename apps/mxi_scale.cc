@@ -1,4 +1,4 @@
-// mxi_scale: put every observation of one sweep on one scale, refine an error
+// mxi scale: put every observation of one sweep on one scale, refine an error
 // model, and report merging statistics. The physical model of Beilsten-Edmands
 // et al. (2020), with B-splines for the scale and decay; see
 // docs/scaling.md.
@@ -168,8 +168,9 @@ int run_scale(int argc, char **argv) {
     return 2;
   }
   if (args.positional.size() != 2) {
-    mxi::eprint("mxi scale: expected an .expt and a .refl, got %zu files\n",
-                args.positional.size());
+    mxi::eprint(
+        "mxi scale: expected a .rflx, or an .expt and a .refl, got %zu files\n",
+        args.positional.size());
     usage();
     return 2;
   }
