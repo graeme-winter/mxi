@@ -7,6 +7,10 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 ## Unreleased -- since 1.3.7
 
 **New**
+- Tab completion in zsh and bash, of the commands, their options and the files
+  each reads: mxi sym<TAB> is mxi symmetry, and <TAB> again lists the .rflx
+  files. eval "$(mxi completion zsh)" in ~/.zshrc, or eval "$(mxi completion
+  bash)" in ~/.bashrc (README.md, "Tab completion").
 - mxeq pairwise-r: data sets scaled together -- crystals or sweeps -- compared
   two at a time by resolution shell. Each is merged on its own, and each pair's
   R, sum |I_i - I_j| over sum (|I_i| + |I_j|)/2 on the unique reflections both

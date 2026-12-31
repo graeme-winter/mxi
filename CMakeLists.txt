@@ -219,6 +219,7 @@ add_library(mxi
   src/refine.cc
   src/cell_constraint.cc
   src/args.cc
+  src/completion.cc
   src/derivatives.cc
   src/shoebox.cc
   src/profile_model.cc
@@ -387,6 +388,11 @@ target_compile_options(mxi_process PRIVATE ${MXI_WARNINGS})
 add_library(mxi_triage OBJECT apps/mxi_triage.cc)
 target_link_libraries(mxi_triage PRIVATE mxi)
 target_compile_options(mxi_triage PRIVATE ${MXI_WARNINGS})
+# Tab completion's script for a shell (apps/mxi_completion.cc).
+add_library(mxi_completion OBJECT apps/mxi_completion.cc)
+target_link_libraries(mxi_completion PRIVATE mxi)
+target_compile_options(mxi_completion PRIVATE ${MXI_WARNINGS})
+
 # The beam centre from the spots, as dials.search_beam_position
 # (apps/mxi_search_beam.cc).
 add_library(mxi_search_beam OBJECT apps/mxi_search_beam.cc)
@@ -610,6 +616,7 @@ add_executable(mxi_tests
   tests/test_refine.cc
   tests/test_cell_constraint.cc
   tests/test_args.cc
+  tests/test_completion.cc
   tests/test_derivatives.cc
   tests/test_precision.cc
   tests/test_expt_format.cc
@@ -663,7 +670,7 @@ set(MXI_PROGRAMS
   mxi_foreground mxi_forward mxi_grid mxi_import mxi_index mxi_integrate
   mxi_max mxi_profile mxi_readtest mxi_refine mxi_report mxi_residuals
   mxi_scale mxi_show mxi_split mxi_symmetry mxi_untrusted mxi_verify mxi_process mxi_triage
-  mxi_search_beam)
+  mxi_search_beam mxi_completion)
 # mxi_readtest, timing reads with POSIX's own calls, a diagnostic: not on
 # Windows (docs/windows.md); apps/mxi.cc leaves its command out there too.
 if(WIN32)

@@ -185,6 +185,7 @@ void on_signal(std::int32_t /*signal*/) { interrupted = 1; }
 using Clock = std::chrono::steady_clock;
 
 struct Options {
+  bool help = false;        // --help, and nothing else to be done
   std::int32_t threads = 0; // every core, as the other programs; -j for fewer
   std::int32_t timeout_seconds = 60;
   // A progress bar from this many images, as integration's (progress.hh):
@@ -406,8 +407,8 @@ bool parse_options(int argc, char **argv, Options *options) {
                                              "--progress-from"};
   mxi::Arguments args = mxi::parse_arguments(argc, argv, known, takes_value);
   if (args.help) {
-    usage(argv[0], mxi::Stream::out);
-    std::exit(0);
+    options->help = true; // returned, not exited: completion.hh reads it
+    return true;
   }
   if (!args.ok) {
     mxi::eprint("mxi find: %s\n", args.error.c_str());
@@ -1780,6 +1781,10 @@ int mxi_find_main(int argc, char **argv) {
   Options options;
   if (!parse_options(argc, argv, &options))
     return 2;
+  if (options.help) {
+    usage(argv[0], mxi::Stream::out);
+    return 0;
+  }
   // This run's step of the summary, after the steps its input carried: begun
   // here, before anything fills it.
   find_summary(options.experiments);

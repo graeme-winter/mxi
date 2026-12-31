@@ -28,6 +28,7 @@ programs do and why; this says what each takes. Every command also takes
 | [`mxi show`](#mxi-show) | what a file holds |
 | [`mxi report`](#mxi-report) | an HTML report of the processing |
 | [`mxi max`](#mxi-max) | the largest count, and whether it fits 16 bits |
+| [`mxi completion`](#mxi-completion) | tab completion, for bash or zsh to run |
 | [`mxi verify`](#mxi-verify) | how much of what each lattice predicts was seen |
 | [`mxi profile`](#mxi-profile) | the profile model, estimated |
 | [`mxi foreground`](#mxi-foreground) | each reflection's foreground, to see on the images |
@@ -402,12 +403,12 @@ usage: mxi scale [options] SYMMETRIZED.rflx | EXPT REFL
                     with a strong anomalous signal. The merging table is
                     the same groups either way
   --no-absorption   no absorption surface, whatever the sweep
-  --error-model-fit F  regression (by regression across intensity
-                    bins) or individual (a and b in turn, as
-                    dials.scale's default)
+  --error-model-fit regression|individual
+                    by regression across intensity bins (the default),
+                    or a and b in turn, as dials.scale's default
   --no-model-variances  each observation's variance as integrated, not
                     built on the model's intensity (docs/scaling.md)
-  --absorption-level LEVEL
+  --absorption-level low|medium|high
                     as dials.scale's: low (the default) for ~1% relative
                     absorption -- degree 4, restraint 5e5; medium for ~5%
                     -- 6, 5e4; high for >25%, long wavelengths or heavy
@@ -701,7 +702,8 @@ this lists, sets, clears and adds hot pixels to them. With none of
   --hot            hot pixels added: those signal on --hot-fraction of
                    the images or more (0.25), from 100 images, found as
                    mxi find --mask-hot finds them, every image read
-  --hot-fraction F that share; --gpu to threshold on the GPU
+  --hot-fraction F that share
+  --gpu            to threshold on the GPU
   --hot-list FILE  the hot pixels also as JSON, [[slow, fast], ...] --
                    row then column, as a detector's own pixel mask is
                    indexed -- or, for several image sets, {"imagesets":
@@ -763,6 +765,28 @@ usage: mxi max EXPT|MASTER [-j N]
   below 0xFFFD, the values above being the 16-bit markers. If it does,
   mxi find --gpu --gpu-force can threshold 32-bit frames on a GPU that takes
   16 bits only. Exits 0 if it fits, 1 if not.
+```
+
+## mxi completion
+
+tab completion, for bash or zsh to run.
+
+```
+usage: mxi completion bash|zsh
+
+Tab completion for a shell, printed as a script for it to run: of the
+commands, each one's options, and the files it reads -- mxi sym<TAB> is
+mxi symmetry, and <TAB> again lists the .rflx files here. In ~/.zshrc,
+on macOS most likely:
+
+    eval "$(mxi completion zsh)"
+
+or in ~/.bashrc:
+
+    eval "$(mxi completion bash)"
+
+with mxi on the PATH by then. A new shell has it; a new mxi needs
+nothing done, the script asking mxi itself at each tab.
 ```
 
 ## mxi verify

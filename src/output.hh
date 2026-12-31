@@ -54,6 +54,7 @@ struct State {
   std::vector<std::FILE *> logs; //: the open logs, the last the one written
   std::string banner;            //: each log's first lines (set_banner)
   bool banner_shown = false;     //: on the terminal yet, at the first log
+  std::string *kept = nullptr;   //: KeptOutput's: everything goes there alone
   int quiet = 0; //: QuietTerminal's depth: above 0, stdout's lines to the log
 };
 
@@ -65,6 +66,10 @@ inline State &state() {
 inline void emit(Stream to, const char *text, std::size_t n) {
   State &s = state();
   const std::lock_guard<std::mutex> hold(s.lock);
+  if (s.kept != nullptr) {
+    s.kept->append(text, n);
+    return;
+  }
   if (to == Stream::out && s.quiet > 0) {
     // Quietened (QuietTerminal): the log only.
   } else if (to == Stream::out) {
@@ -118,6 +123,28 @@ public:
   }
   QuietTerminal(const QuietTerminal &) = delete;
   QuietTerminal &operator=(const QuietTerminal &) = delete;
+};
+
+//: While one lives, what is printed is kept in it, and goes nowhere else: a
+//: command's --help, read for completing its options (completion.hh).
+class KeptOutput {
+public:
+  KeptOutput() {
+    const std::lock_guard<std::mutex> hold(output_detail::state().lock);
+    before_ = output_detail::state().kept;
+    output_detail::state().kept = &text_;
+  }
+  ~KeptOutput() {
+    const std::lock_guard<std::mutex> hold(output_detail::state().lock);
+    output_detail::state().kept = before_;
+  }
+  KeptOutput(const KeptOutput &) = delete;
+  KeptOutput &operator=(const KeptOutput &) = delete;
+  const std::string &text() const { return text_; }
+
+private:
+  std::string text_;
+  std::string *before_ = nullptr;
 };
 
 //: printf, to the terminal's stdout and the open log.

@@ -19,10 +19,18 @@ double Arguments::number(const std::string &flag, double fallback) const {
   return end == it->second.c_str() ? fallback : v;
 }
 
+namespace {
+Vocabulary *noting = nullptr;
+}
+
+void note_vocabulary(Vocabulary *into) { noting = into; }
+
 Arguments parse_arguments(int argc, char **argv,
                           const std::set<std::string> &known,
                           const std::set<std::string> &takes_value,
                           const std::set<std::string> &optional_value) {
+  if (noting != nullptr)
+    *noting = {known, takes_value, optional_value};
   // --version, for every program: its name and mxi's version, and nothing
   // else done (once only mxi_find answered it).
   for (std::int32_t i = 1; i < argc; ++i)

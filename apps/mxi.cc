@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "commands.hh"
+#include "completion.hh"
 #include "output.hh"
 #include "parallel.hh"
 #include "platform.hh"
@@ -57,6 +58,7 @@ MXI_PROGRAM(verify)
 MXI_PROGRAM(process)
 MXI_PROGRAM(triage)
 MXI_PROGRAM(search_beam)
+MXI_PROGRAM(completion)
 #undef MXI_PROGRAM
 
 namespace {
@@ -66,50 +68,72 @@ struct Command {
   std::int32_t (*run)(std::int32_t, char **);
   const char *what;
   bool diagnostic;
+  //: What it reads, for the shell to complete (completion.hh): a DIALS pair
+  //: or a bare .h5 offered only where there is nothing likelier.
+  const char *files;
 };
 
+const char *const kMasters = "*.nxs *_master.h5;*.h5";
+const char *const kSweeps = "*.rflx *.nxs *_master.h5;*.expt *.h5";
+const char *const kProcessed = "*.rflx;*.expt *.refl";
+const char *const kRflx = "*.rflx";
+
 const Command kCommands[] = {
-    {"import", mxi_import_main, "NXmx files to an experiment list", false},
-    {"find", mxi_find_main, "spots, on the CPU or a GPU", false},
-    {"index", mxi_index_main, "a lattice for the spots", false},
-    {"refine", mxi_refine_main, "the models against the spots", false},
-    {"integrate", mxi_integrate_main, "the reflections' intensities", false},
-    {"symmetry", mxi_symmetry_main, "the Laue group and its setting", false},
-    {"scale", mxi_scale_main, "scaled and merged intensities", false},
-    {"export", mxi_export_main, "an unmerged MTZ", false},
-    {"merge", mxi_merge_main, "a merged MTZ, with amplitudes", false},
+    {"import", mxi_import_main, "NXmx files to an experiment list", false,
+     kMasters},
+    {"find", mxi_find_main, "spots, on the CPU or a GPU", false, kSweeps},
+    {"index", mxi_index_main, "a lattice for the spots", false, kProcessed},
+    {"refine", mxi_refine_main, "the models against the spots", false,
+     kProcessed},
+    {"integrate", mxi_integrate_main, "the reflections' intensities", false,
+     kProcessed},
+    {"symmetry", mxi_symmetry_main, "the Laue group and its setting", false,
+     kProcessed},
+    {"scale", mxi_scale_main, "scaled and merged intensities", false,
+     kProcessed},
+    {"export", mxi_export_main, "an unmerged MTZ", false, kProcessed},
+    {"merge", mxi_merge_main, "a merged MTZ, with amplitudes", false,
+     kProcessed},
     {"process", mxi_process_main, "the steps from import to export, in turn",
-     false},
-    {"correlation", mxi_correlation_main, "crystals clustered, as cosym",
-     false},
+     false, kSweeps},
+    {"correlation", mxi_correlation_main, "crystals clustered, as cosym", false,
+     kProcessed},
     {"triage", mxi_triage_main,
-     "twinning and the intensities' statistics, as xtriage", false},
+     "twinning and the intensities' statistics, as xtriage", false, kRflx},
     {"search-beam", mxi_search_beam_main,
-     "the beam centre from the spots, when indexing fails", false},
-    {"combine", mxi_combine_main, "experiment lists joined", false},
-    {"split", mxi_split_main, "an experiment list taken apart", false},
-    {"convert", mxi_convert_main, ".rflx to and from .expt and .refl", false},
+     "the beam centre from the spots, when indexing fails", false, kProcessed},
+    {"combine", mxi_combine_main, "experiment lists joined", false, kRflx},
+    {"split", mxi_split_main, "an experiment list taken apart", false, kRflx},
+    {"convert", mxi_convert_main, ".rflx to and from .expt and .refl", false,
+     "*.rflx *.expt *.refl"},
     {"untrusted", mxi_untrusted_main,
-     "the detector's untrusted regions, with no window", false},
-    {"view", nullptr, "now mxi-view: the images, spots and regions", false},
+     "the detector's untrusted regions, with no window", false, kRflx},
+    {"view", nullptr, "now mxi-view: the images, spots and regions", false,
+     nullptr},
     {"ui", nullptr, "now mxi-ui: the interface, its images and its results",
-     false},
-    {"show", mxi_show_main, "what a file holds", false},
-    {"report", mxi_report_main, "an HTML report of the processing", false},
+     false, nullptr},
+    {"show", mxi_show_main, "what a file holds", false, kProcessed},
+    {"report", mxi_report_main, "an HTML report of the processing", false,
+     kRflx},
     {"max", mxi_max_main, "the largest count, and whether it fits 16 bits",
-     false},
+     false, kSweeps},
+    {"completion", mxi_completion_main,
+     "tab completion, for bash or zsh to run", false, nullptr},
     {"verify", mxi_verify_main,
-     "how much of what each lattice predicts was seen", true},
-    {"profile", mxi_profile_main, "the profile model, estimated", true},
+     "how much of what each lattice predicts was seen", true, kProcessed},
+    {"profile", mxi_profile_main, "the profile model, estimated", true,
+     kProcessed},
     {"foreground", mxi_foreground_main,
-     "each reflection's foreground, to see on the images", true},
+     "each reflection's foreground, to see on the images", true, kProcessed},
     {"background", mxi_background_main, "backgrounds fitted to given pixels",
-     true},
-    {"forward", mxi_forward_main, "spots rendered onto the pixels", true},
-    {"grid", mxi_grid_main, "spots in Kabsch space", true},
-    {"residuals", mxi_residuals_main, "centroid residuals, decomposed", true},
+     true, "*"},
+    {"forward", mxi_forward_main, "spots rendered onto the pixels", true,
+     kProcessed},
+    {"grid", mxi_grid_main, "spots in Kabsch space", true, kProcessed},
+    {"residuals", mxi_residuals_main, "centroid residuals, decomposed", true,
+     kProcessed},
 #if !defined(_WIN32)
-    {"readtest", mxi_readtest_main, "reading, timed", true},
+    {"readtest", mxi_readtest_main, "reading, timed", true, kProcessed},
 #endif
 };
 
@@ -144,6 +168,34 @@ std::int32_t moved(const char *command) {
               "(pip install mxi, the wheel from the release)\n",
               command, now);
   return 2;
+}
+
+// A command's own --help, kept rather than printed, and what it parses.
+mxi::CompletionHelp help_of(const std::string &name) {
+  mxi::CompletionHelp out;
+  const mxi::Command run = mxi::command_named(name.c_str());
+  if (run == nullptr)
+    return out;
+  std::string typed = "mxi " + name, asked = "--help";
+  char *args[] = {typed.data(), asked.data(), nullptr};
+  const mxi::KeptOutput kept;
+  mxi::note_vocabulary(&out.vocabulary);
+  run(2, args);
+  mxi::note_vocabulary(nullptr);
+  out.text = kept.text();
+  return out;
+}
+
+// mxi __complete WORDS: the shell asking, at a tab, what could come next
+// (completion.hh). Not among the commands: nobody types it.
+void complete(std::int32_t argc, char **argv) {
+  std::vector<mxi::CompletionCommand> commands;
+  for (const Command &c : kCommands)
+    if (c.run)
+      commands.push_back({c.name, c.what, c.files ? c.files : ""});
+  const std::string answer = mxi::complete_line(
+      std::vector<std::string>(argv + 2, argv + argc), commands, help_of);
+  mxi::put(mxi::Stream::out, answer.c_str());
 }
 
 } // namespace
@@ -214,6 +266,10 @@ int main(int argc, char **argv) {
   }
   if (std::strcmp(argv[1], "--version") == 0) {
     mxi::print("mxi %s\n", MXI_VERSION);
+    return 0;
+  }
+  if (std::strcmp(argv[1], "__complete") == 0) {
+    complete(argc, argv);
     return 0;
   }
   for (const Command &c : kCommands) {

@@ -119,6 +119,23 @@ On Windows, unzip it and put its `bin` on the `PATH`, or run
 `py -3.14 -m venv mxi-env`, then `mxi-env\Scripts\pip install mxi`, and
 `mxi-env\Scripts\mxi-ui`.
 
+### Tab completion
+
+For zsh, macOS's shell, a line in `~/.zshrc`, after any that puts `mxi` on the
+`PATH`; for bash, the second in `~/.bashrc`:
+
+```sh
+eval "$(mxi completion zsh)"
+eval "$(mxi completion bash)"
+```
+
+In a new shell `sym<TAB>` after `mxi` is then `mxi symmetry`, and `<TAB>` again
+lists the `.rflx` files there; `-<TAB>` lists a command's options -- in zsh, with what
+each is for -- and after one that wants a file or one of a few words, those. A
+DIALS pair's files are offered where no `.rflx` begins as typed, and any file
+where neither does. A later mxi needs nothing done: the shell asks the `mxi` on
+the line itself at each tab.
+
 To build instead, take `mxi-<version>-source.tar.gz` from the same page: the
 complete source, its submodules included, which GitHub's own source archives
 leave out. How releases are made: `docs/release.md`.

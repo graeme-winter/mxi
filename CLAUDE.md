@@ -157,6 +157,15 @@ pointer, safe only while integration's threads were made afresh each call.
 `mxi process` hands its steps' tables on in memory, which was tried and taken
 out in November (docs/process.md, "What it writes", says what differs).
 
+**31 December: tab completion** (`mxi completion bash|zsh`,
+`src/completion.hh`). The shell's script knows nothing of the commands: at each
+tab it runs `mxi __complete WORDS`, answered from what each command gives
+parse_arguments and from its `--help`. So a new option needs its line in the
+help and no more; one whose value is a file, a line of `kFileOptions`; a value
+that is one of a few words is written `a|b|c` in the help; a new command says
+what it reads in `apps/mxi.cc`'s table. A command must return from `--help`, not
+exit. `python/tests/test_completion.py` types at the shells themselves.
+
 **`mxeq pairwise-r`** (written 4 December on 1.3.5, carried onto 1.3.7 on 31 December) (python/src/mxeq/pairwise.py;
 python/README.md). Data sets scaled together, each merged alone, a pair's R a
 resolution shell beside the R its sigmas predict; a matrix a shell, all on one

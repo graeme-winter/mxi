@@ -16,6 +16,7 @@ COMMANDS = [
     for c in re.findall(
         r'^\s*\{"([a-z]+)", mxi_', open(os.path.join(ROOT, "apps/mxi.cc")).read(), re.M
     )
+    if c != "completion"  # a script printed, nothing in parallel
 ]
 
 pytestmark = pytest.mark.skipif(

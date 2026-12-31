@@ -49,7 +49,7 @@ that caused bugs, and what not to do again. It is worth reading for the same
 reason a DIALS developer's notes would be.
 
 Its size on 23 December 2026, excluding third-party code: the library 41300
-lines in `src/`, spot finding among it; 28 commands in 16700 lines in `apps/`;
+lines in `src/`, spot finding among it; 29 commands in 17000 lines in `apps/`;
 C++ tests 22100 lines; in Python, the comparison and regression tools,
 `mxeq`, 12500 lines, the interface, `mxi_ui`, 3900, with 14000 lines of tests;
 some 17500 lines of documents. 805 commits over three and a half months, the

@@ -49,6 +49,18 @@ struct Arguments {
   }
 };
 
+//: What a command gave parse_arguments: the options it takes, for completing
+//: them in the shell (completion.hh).
+struct Vocabulary {
+  std::set<std::string> known;
+  std::set<std::string> takes_value;
+  std::set<std::string> optional_value;
+};
+
+//: From here until nullptr is given, each parse_arguments notes in `into` what
+//: it was given.
+void note_vocabulary(Vocabulary *into);
+
 // `takes_value` names the flags that consume the following argument. Anything
 // beginning with a dash and not in `known` is an error, which is deliberate:
 // silently ignoring a misspelled option is how a run comes to use settings
