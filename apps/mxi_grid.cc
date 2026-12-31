@@ -67,6 +67,7 @@ int run_grid(int argc, char **argv) {
   // --recentre demand an argument.
   std::set<std::string> takes_value = known;
   takes_value.erase("--recentre");
+  takes_value.erase("--timing");
   Arguments args = parse_arguments(argc, argv, known, takes_value);
   // One .rflx stands for the experiment list and the reflections
   // (docs/rflx.md).

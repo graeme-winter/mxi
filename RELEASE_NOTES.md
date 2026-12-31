@@ -18,6 +18,8 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
   together; --csv every pair. The data sets are taken as consistently indexed.
 
 **Fixed**
+- mxi forward and mxi grid took the file after --timing as a value for it, and
+  said that no file was given.
 - The releases' mxi index ran its Fourier transform on one thread, whatever -j:
   vcpkg builds FFTW's threads into the library itself, and the build looked only
   for a library of them beside it. mxi index on the 16M sweep, on a 36 core M5
