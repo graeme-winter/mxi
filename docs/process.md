@@ -49,6 +49,7 @@ flowchart LR
     gpu -.-> integrate
     cell(["--cell: --unit-cell"]) -.-> index
     joint(["--no-joint"]) -.-> index
+    modules(["--metrology"]) -.-> import
     group(["--space-group"]) -.-> scale
     group -.->|"with --cell: --space-group"| index
     dmin(["--d-min-auto"]) -.-> scale
@@ -63,6 +64,7 @@ flowchart LR
 | `--gpu` | find, integrate | `--gpu` |
 | `--cell a,b,c,α,β,γ` | index | `--unit-cell` |
 | `--space-group NAME` | scale; and index where `--cell` is given | `--space-group` to both (indexing in the group, and refinement after it constrained to it, since 1 December) |
+| `--metrology FILE` | import; or, started from a file past it, refine if that is still to come | `--metrology`: the detector's modules where they were measured to be (docs/metrology.md) |
 | `--no-joint` | index | `--no-joint`: several sweeps, each a crystal indexed on its own |
 | `--small-molecule` | symmetry | `--small-molecule`: every space group with the Patterson group, centrosymmetric too (docs/symmetry.md) |
 | `--d-min-auto` | scale | `--d-min-auto`: the resolution limit from CC½ |

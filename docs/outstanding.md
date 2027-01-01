@@ -313,6 +313,15 @@ moved to "Closed"; 52 and 53, paused and never closed, out of it; 34, 35, 49 and
 
 ## Refinement
 
+* **111.** **capability -- The detector's modules on the device, and their worth
+    to intensities.** `--metrology` (`docs/metrology.md`) is in everything but the
+    device's profile fit: `PanelF` in `src/fit_device.hh`, and its copies in
+    `src/fit_metal.metal` and the CUDA build, have one grid, so `mxi integrate
+    --gpu` fits on the CPU where there are modules. They would want the modules'
+    table as a buffer, and `lab_px` its own module for each pixel; written nowhere
+    yet, there being no device to try it on where this was. And to measure:
+    positions are better by a third to a half, intensities on ins10 no
+    different; whether they are on a large detector at high resolution.
 * **12.** **correctness, to re-measure -- Outlier rejection milder than DIALS'**:
     11714 reflections kept against 9580 on the same sweep, RMSD 0.30 px against
     0.19 -- measured before the scan-varying pass came to keep the static

@@ -32,6 +32,11 @@ std::pair<double, double> Panel::parallax_offset(double mm_fast,
 
 std::pair<double, double> Panel::px_to_mm(double px_fast,
                                           double px_slow) const {
+  if (modules) {
+    const auto at = modules->ideal(px_fast, px_slow);
+    px_fast = at.first;
+    px_slow = at.second;
+  }
   const double raw_fast = px_fast * pixel_size[0];
   const double raw_slow = px_slow * pixel_size[1];
   const auto offset = parallax_offset(raw_fast, raw_slow);
@@ -41,8 +46,10 @@ std::pair<double, double> Panel::px_to_mm(double px_fast,
 std::pair<double, double> Panel::mm_to_px(double mm_fast,
                                           double mm_slow) const {
   const auto offset = parallax_offset(mm_fast, mm_slow);
-  return {(mm_fast + offset.first) / pixel_size[0],
-          (mm_slow + offset.second) / pixel_size[1]};
+  const double px_fast = (mm_fast + offset.first) / pixel_size[0],
+               px_slow = (mm_slow + offset.second) / pixel_size[1];
+  return modules ? modules->recorded(px_fast, px_slow)
+                 : std::make_pair(px_fast, px_slow);
 }
 
 Scan Scan::from_oscillation(const std::vector<double> &oscillation_deg,
@@ -73,6 +80,16 @@ Scan Scan::from_oscillation(const std::vector<double> &oscillation_deg,
 
 void Panel::mm_to_px_jacobian(double mm_fast, double mm_slow,
                               double out[4]) const {
+  sensor_jacobian(mm_fast, mm_slow, out);
+  if (modules) {
+    const auto offset = parallax_offset(mm_fast, mm_slow);
+    modules->chain((mm_fast + offset.first) / pixel_size[0],
+                   (mm_slow + offset.second) / pixel_size[1], out);
+  }
+}
+
+void Panel::sensor_jacobian(double mm_fast, double mm_slow,
+                            double out[4]) const {
   // Without the correction it is just the pixel size.
   out[0] = 1.0 / pixel_size[0];
   out[1] = 0.0;

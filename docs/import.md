@@ -147,7 +147,8 @@ The frame reader follows the links in order (`docs/spots.md`).
 `--wavelength A`; `--distance MM`, moving the detector along its normal;
 `--beam-centre X,Y`, pixels fast and slow, moving it in its plane so that the
 beam meets it there; `--mu`; `--trusted-max`; `--image-range A,B`. Each override
-used is said.
+used is said. `--metrology FILE` gives the detector's modules their measured places
+(`docs/metrology.md`).
 
 ## Against dials.import
 

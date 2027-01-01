@@ -133,6 +133,12 @@ json::Value read_experiment_document(const std::string &path);
 //: experiment made here, as a lattice found in a sweep is.
 std::string new_identifier();
 ExperimentList read_experiments(const std::string &path);
+
+//: The detector's modules given to every panel, in place of any it has
+//: (metrology.hh): an experiment list's JSON, or its models. Throws if the
+//: detector is not the one panel, of the size, that the file is for.
+void set_metrology(json::Value *experiments, const Metrology &metrology);
+void set_metrology(ExperimentList *experiments, const Metrology &metrology);
 ExperimentList experiments_from_json(const json::Value &document);
 
 // Serialise. Models are shared where they are identical, as DIALS does, so

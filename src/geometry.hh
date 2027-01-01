@@ -44,11 +44,13 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "linalg.hh"
+#include "metrology.hh"
 
 namespace mxi {
 
@@ -119,6 +121,11 @@ struct Panel {
   // this in a way nothing downstream expects.
   bool parallax_conditional = false;
 
+  //: Where the modules are, from where the panel's one grid has them
+  //: (metrology.hh); none, every module where it is said to be. Shared, since
+  //: models are copied at every step of a refinement.
+  std::shared_ptr<const ModuleMap> modules;
+
   Vec3 normal() const { return fast.cross(slow).normalized(); }
 
   // The lateral displacement caused by absorption at depth, evaluated at the
@@ -129,7 +136,8 @@ struct Panel {
   std::pair<double, double> parallax_offset(double mm_fast,
                                             double mm_slow) const;
 
-  // Pixels to millimetres on the panel face, and back.
+  // Pixels to millimetres on the panel face, and back: the pixels as recorded,
+  // the modules' shifts taken off first one way and put on last the other.
   std::pair<double, double> px_to_mm(double px_fast, double px_slow) const;
   std::pair<double, double> mm_to_px(double mm_fast, double mm_slow) const;
 
@@ -143,6 +151,8 @@ struct Panel {
   // the prediction derivatives are: a difference of two positions of order two
   // thousand pixels loses most of its significance in single precision.
   void mm_to_px_jacobian(double mm_fast, double mm_slow, double out[4]) const;
+  //: The same without the modules: the pixel size and the parallax alone.
+  void sensor_jacobian(double mm_fast, double mm_slow, double out[4]) const;
 
   // Laboratory position of a point given in millimetres on the panel face.
   Vec3 lab_coord_mm(double mm_fast, double mm_slow) const {

@@ -15,6 +15,7 @@
 #include "expt.hh"
 #include "json.hh"
 #include "log_mirror.hh"
+#include "metrology.hh"
 #include "nxmx_import.hh"
 #include "output.hh"
 #include "processing.hh"
@@ -47,6 +48,9 @@ const char *kUsage =
     "                        material not tabulated\n"
     "  --trusted-max N       the top of the trusted range, for a file with no\n"
     "                        saturation value\n"
+    "  --metrology FILE      where the detector's modules are, as mxi-modules\n"
+    "                        --metrology measured them: each one's shift and\n"
+    "                        turn, in every step after this\n"
     "  --image-range A,B     only images A to B, counting from 1\n"
     "  --split N             each sweep as N sweeps of consecutive images, as\n"
     "                        even as they can be: partials at the joins, a "
@@ -205,12 +209,20 @@ int mxi_import_main(int argc, char **argv) {
   // and DIALS's own do; not for a run that only asks for help.
   if (!only_asks_for_help(argc, argv))
     mirror_to_log("mxi_import.log");
-  const std::set<std::string> known = {
-      "-o",   "--output",      "--wavelength",  "--distance", "--beam-centre",
-      "--mu", "--trusted-max", "--image-range", "--help",     "--split"};
+  const std::set<std::string> known = {"-o",
+                                       "--output",
+                                       "--wavelength",
+                                       "--distance",
+                                       "--beam-centre",
+                                       "--mu",
+                                       "--trusted-max",
+                                       "--image-range",
+                                       "--help",
+                                       "--split",
+                                       "--metrology"};
   const std::set<std::string> takes_value = {
       "-o",   "--output",      "--wavelength",  "--distance", "--beam-centre",
-      "--mu", "--trusted-max", "--image-range", "--split"};
+      "--mu", "--trusted-max", "--image-range", "--split",    "--metrology"};
   const Arguments args = parse_arguments(argc, argv, known, takes_value);
   if (args.has("--help")) {
     mxi::print("%s", kUsage);
@@ -251,6 +263,13 @@ int mxi_import_main(int argc, char **argv) {
       describe(master, lists.back(), notes);
     }
     json::Value document = join_experiment_lists(lists);
+    if (args.has("--metrology")) {
+      const Metrology metrology = read_metrology(args.value("--metrology", ""));
+      set_metrology(&document, metrology);
+      mxi::print("The detector's modules as %s has them: %s\n",
+                 args.value("--metrology", "").c_str(),
+                 describe_metrology(metrology).c_str());
+    }
     if (args.has("--split")) {
       const auto n = static_cast<std::size_t>(args.number("--split", 1.0));
       if (n < 1)

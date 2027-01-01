@@ -41,6 +41,12 @@ STEPS = (
                 "only these, counting from 1",
             ),
             Option(
+                "--metrology",
+                "Detector's modules",
+                "text",
+                "where they are, as mxi-modules measured them",
+            ),
+            Option(
                 "--split",
                 "Split each sweep into",
                 "number",
@@ -134,6 +140,12 @@ STEPS = (
                 "Crystal off the axis",
                 "flag",
                 "refine its offset from the rotation axis",
+            ),
+            Option(
+                "--metrology",
+                "Detector's modules",
+                "text",
+                "where they are, as mxi-modules measured them",
             ),
             Option("--no-beam", "Hold the beam", "flag", "its direction fixed"),
             Option("--no-detector", "Hold the detector", "flag", "its position fixed"),

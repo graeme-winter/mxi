@@ -194,6 +194,7 @@ set_target_properties(mxi_gemmi PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(mxi
   src/linalg.cc
   src/geometry.cc
+  src/metrology.cc
   src/predict.cc
   src/json.cc
   src/expt.cc
@@ -609,6 +610,7 @@ add_executable(mxi_tests
   tests/spots/test_expt.cc
   tests/spots/test_dials_end_to_end.cc
   tests/test_geometry.cc
+  tests/test_metrology.cc
   tests/test_real_geometry.cc
   tests/test_multi_axis.cc
   tests/test_index.cc

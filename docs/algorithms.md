@@ -73,7 +73,9 @@ their own phase at least. The
 diffracted rays leave from d(phi), not the origin; in the panel's homogeneous
 coordinates the spot is at X = Xb (1 - w_z) + w_x, w = D d, exactly and linear in
 c, the angle unchanged; every derivative carries it. Kept in the goniometer's
-block as `mxi_sample_offset` (mm), so prediction and integration use it. The Jacobian is sparse and
+block as `mxi_sample_offset` (mm), so prediction and integration use it. With `--metrology`,
+each of the detector's **modules where it was measured to be**, a shift and a turn after the
+parallax (`docs/metrology.md`), not refined here. The Jacobian is sparse and
 threaded.
 
 **Prediction** (`src/predict.hh`): a reciprocal lattice point carried round

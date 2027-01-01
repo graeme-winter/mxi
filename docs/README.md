@@ -17,6 +17,7 @@ its conclusions sometimes overturned later, with an index of those.
 | [`docs/windows.md`](windows.md) | built | the Windows build, released in 1.3.0: what was POSIX and its Windows equivalent, the audit of `long` (32 bits on Windows) and a rule for sized integer types, the build on GitHub Actions, what Graeme tests, the phases |
 | [`docs/mmcif.md`](mmcif.md) | plan, parked | mxi export to PDBx/mmCIF, merged and unmerged, in the new dialect: Graeme's decisions, the dialect as it stands, what goes in and from where, the phases, how it will be judged |
 | [`docs/process.md`](process.md) | guide | `mxi process`, the whole sequence: where each option goes, where it starts from a `.rflx`, what to do when a step fails, ways through -- with their flows |
+| [`docs/metrology.md`](metrology.md) | built | `--metrology`: the detector's modules where they are measured to be, in import, refine and process -- the model, the file, what it does |
 | [`docs/mask.md`](mask.md) | guide | viewing the images, and the detector's untrusted regions: drawing them with mxi-view, keeping and applying them with mxi untrusted |
 | [`docs/release.md`](release.md) | guide | making a release: the tag, the builds for Linux with CUDA and macOS with Metal, what they test and leave out (the device and window tests), the source archive, macOS's quarantine |
 | [`RELEASE_NOTES.md`](../RELEASE_NOTES.md) | reference | what each release changed, newest first |

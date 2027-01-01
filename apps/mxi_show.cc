@@ -148,6 +148,9 @@ void show_models(const ExperimentList &list) {
       if (const auto hit = e.detector.intersect(e.beam.s0()))
         mxi::print(", the beam at pixel %.2f, %.2f", std::get<1>(*hit),
                    std::get<2>(*hit));
+      if (p.modules)
+        mxi::print("; its modules moved by %.2f pixels rms (--metrology)",
+                   p.modules->rms());
       mxi::print("\n");
     }
     for (std::size_t i : members) {

@@ -86,8 +86,10 @@ std::vector<double> render_shoebox(const Experiment &e, const Shoebox &box,
             const double py = static_cast<double>(box.bbox[2] + y) +
                               (static_cast<double>(sy) + 0.5) /
                                   static_cast<double>(subdivisions);
-            const double mm_fast = px * p.pixel_size[0];
-            const double mm_slow = py * p.pixel_size[1];
+            const auto on_grid =
+                p.modules ? p.modules->ideal(px, py) : std::make_pair(px, py);
+            const double mm_fast = on_grid.first * p.pixel_size[0];
+            const double mm_slow = on_grid.second * p.pixel_size[1];
 
             for (std::size_t d = 0; d < depth.size(); ++d) {
               // Where the ray recorded here ENTERED the sensor: back along its

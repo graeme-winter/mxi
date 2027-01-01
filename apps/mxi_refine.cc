@@ -63,6 +63,9 @@ void usage() {
       "                    turning with the crystal: two parameters a lattice\n"
       "                    (amplitude and phase), where the crystal is not\n"
       "                    centred or the beam not on it\n"
+      "  --metrology FILE  where the detector's modules are, as mxi-modules\n"
+      "                    --metrology measured them, in place of any the\n"
+      "                    experiments have, for this step and those after\n"
       "  --crystal-restraint W  each control point's A tied to the static A, "
       "a\n"
       "                    prior of about 1/sqrt(W) of A's size: where the\n"
@@ -377,11 +380,12 @@ int run_refine(int argc, char **argv) {
                                        "--timing",
                                        "--joint",
                                        "--interval",
-                                       "--crystal-restraint"};
+                                       "--crystal-restraint",
+                                       "--metrology"};
   const std::set<std::string> takes_value = {
-      "--macrocycles", "--outlier-sigma", "-o",
-      "--output-expt", "--output-refl",   "--z-weight",
-      "--min-volume",  "--interval",      "--crystal-restraint"};
+      "--macrocycles",       "--outlier-sigma", "-o",           "--output-expt",
+      "--output-refl",       "--z-weight",      "--min-volume", "--interval",
+      "--crystal-restraint", "--metrology"};
   Arguments args =
       parse_arguments(argc, argv, known, takes_value, {"--scan-varying"});
   // One .rflx stands for the experiment list and the reflections
@@ -459,8 +463,18 @@ int run_refine(int argc, char **argv) {
     // The lattices refined; each sweep's own crystal-less experiment and its
     // unindexed spots carried through, the sweep's shared models refined
     // into them (docs/multi-lattice.md, stage 2).
-    const ExperimentList whole = read_experiments(args.positional[0]);
+    ExperimentList whole = read_experiments(args.positional[0]);
     Table whole_table = read_reflections(args.positional[1]);
+    if (args.has("--metrology")) {
+      const Metrology metrology = read_metrology(args.value("--metrology", ""));
+      set_metrology(&whole, metrology);
+      // The millimetres are the model's reading of the pixels, which are what
+      // was measured: with the modules moved, they are others.
+      add_observed_columns(whole, whole_table);
+      mxi::print("The detector's modules as %s has them: %s\n",
+                 args.value("--metrology", "").c_str(),
+                 describe_metrology(metrology).c_str());
+    }
     const Lattices views = lattices_of(whole);
     ExperimentList experiments = views.list;
     // The crystal-less rows apart, the rest moved, not copied: one table

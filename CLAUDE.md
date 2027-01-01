@@ -348,6 +348,12 @@ predicted the anisotropy. Most of the disagreement had been the comparison.
   offset (Goniometer::sample_offset, d(phi) = S R(phi) c, two parameters a
   lattice, exact derivatives -- every other derivative carries it). The old
   diagnostic `mxi_mask` is now `mxi_foreground`.
+- 1 January 2027: the detector's modules (Panel::modules, src/metrology.hh,
+  `docs/metrology.md`), `--metrology` of import, refine and process. Every pixel
+  to millimetre and back goes through Panel's own functions, the target's copy
+  (src/target.hh) or the device's (src/fit_device.hh, which has no modules and is
+  not used with them): a new one must take the modules, and a cache of pixels'
+  places (pixel_mm_table) must be keyed by them.
 - Lessons of 22 and 23 October: check a file's conventions before reading its
   numbers -- intensity.scale.value is before the inverse scale, and the flags'
   bits are mxi's, both guessed wrong at first and both made artefacts look like

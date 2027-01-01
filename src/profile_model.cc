@@ -294,8 +294,12 @@ const std::vector<std::pair<double, double>> &pixel_mm_table(const Panel &p) {
   thread_local std::array<double, 16> last_geometry;
   thread_local const std::vector<std::pair<double, double>> *last_table =
       nullptr;
+  //: The modules with it, kept alive by this, so that no other map can be at
+  //: their address while it is what is compared.
+  thread_local std::shared_ptr<const ModuleMap> last_modules;
   const std::array<double, 16> geometry = mm_geometry(p);
-  if (last_table != nullptr && last_geometry == geometry)
+  if (last_table != nullptr && last_geometry == geometry &&
+      last_modules == p.modules)
     return *last_table;
   static std::mutex lock;
   static std::map<std::string,
@@ -311,8 +315,20 @@ const std::vector<std::pair<double, double>> &pixel_mm_table(const Panel &p) {
                 p.pixel_size[1], static_cast<std::int64_t>(p.image_size[0]),
                 static_cast<std::int64_t>(p.image_size[1]), p.parallax ? 1 : 0,
                 p.mu, p.thickness);
+  std::string named = key;
+  if (p.modules) {
+    const ModuleMap &m = *p.modules;
+    for (std::size_t k = 0; k < 2; ++k) {
+      for (const std::int64_t n : {m.count[k], m.size[k], m.gap[k]})
+        named += "|" + std::to_string(n);
+    }
+    for (const ModuleMap::Shift &s : m.shift) {
+      std::snprintf(key, sizeof key, "|%a %a %a", s.fast, s.slow, s.turn);
+      named += key;
+    }
+  }
   const std::lock_guard<std::mutex> held(lock);
-  auto &slot = tables[key];
+  auto &slot = tables[named];
   if (!slot) {
     const auto w =
         static_cast<std::size_t>(std::max<std::int64_t>(p.image_size[0], 0));
@@ -328,6 +344,7 @@ const std::vector<std::pair<double, double>> &pixel_mm_table(const Panel &p) {
     slot = std::move(table);
   }
   last_geometry = geometry;
+  last_modules = p.modules;
   last_table = slot.get();
   return *slot;
 }

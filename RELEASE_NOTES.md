@@ -7,6 +7,12 @@ fixed. The tag of each (`git tag -n99 v1.0.5`) carries the same summary.
 ## Unreleased -- since 1.3.7
 
 **New**
+- mxi import, mxi refine and mxi process --metrology FILE: the detector's modules
+  where they were measured to be, each one's shift and turn, in place of one
+  perfect grid (docs/metrology.md). The file is mxi-modules', of mxi-diagnostics,
+  from many refined data sets of one detector. On insulin from an EIGER2 16M, the
+  modules placed by ten other crystals, refinement's RMSD goes from 0.24 and 0.29
+  pixels to 0.14 and 0.22. With it, mxi integrate --gpu fits on the CPU.
 - Tab completion in zsh and bash, of the commands, their options and the files
   each reads: mxi sym<TAB> is mxi symmetry, and <TAB> again lists the .rflx
   files. eval "$(mxi completion zsh)" in ~/.zshrc, or eval "$(mxi completion

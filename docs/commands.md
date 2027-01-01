@@ -60,6 +60,9 @@ usage: mxi import MASTER [MASTER ...] [options]
                         material not tabulated
   --trusted-max N       the top of the trusted range, for a file with no
                         saturation value
+  --metrology FILE      where the detector's modules are, as mxi-modules
+                        --metrology measured them: each one's shift and
+                        turn, in every step after this
   --image-range A,B     only images A to B, counting from 1
   --split N             each sweep as N sweeps of consecutive images, as
                         even as they can be: partials at the joins, a big
@@ -219,6 +222,9 @@ usage: mxi refine INDEXED.rflx [options]
                     turning with the crystal: two parameters a lattice
                     (amplitude and phase), where the crystal is not
                     centred or the beam not on it
+  --metrology FILE  where the detector's modules are, as mxi-modules
+                    --metrology measured them, in place of any the
+                    experiments have, for this step and those after
   --crystal-restraint W  each control point's A tied to the static A, a
                     prior of about 1/sqrt(W) of A's size: where the
                     reflections hold a point it is theirs, where they do
@@ -508,6 +514,8 @@ exported; strong.rflx is indexed, and so on.
   --max-memory GB   mxi integrate's budget for one pass, beyond which it
                     takes two (three-quarters of the machine's memory)
   --cell a,b,c,alpha,beta,gamma   the known cell: mxi index --unit-cell
+  --metrology FILE  where the detector's modules are: mxi import
+                    --metrology
   --no-joint        several sweeps, each a crystal indexed on its own:
                     mxi index --no-joint
   --small-molecule  every space group, centrosymmetric too:

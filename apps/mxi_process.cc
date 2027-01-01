@@ -71,6 +71,8 @@ const char *const kUsage =
     "  --max-memory GB   mxi integrate's budget for one pass, beyond which it\n"
     "                    takes two (three-quarters of the machine's memory)\n"
     "  --cell a,b,c,alpha,beta,gamma   the known cell: mxi index --unit-cell\n"
+    "  --metrology FILE  where the detector's modules are: mxi import\n"
+    "                    --metrology\n"
     "  --no-joint        several sweeps, each a crystal indexed on its own:\n"
     "                    mxi index --no-joint\n"
     "  --small-molecule  every space group, centrosymmetric too:\n"
@@ -207,9 +209,9 @@ int mxi_process_main(int argc, char **argv) {
       "--gpu",        "--cell",     "--space-group",    "--d-min-auto",
       "--dry-run",    "--no-joint", "--small-molecule", "--help",
       "-h",           "--timing",   "--anomalous",      "--one-pass",
-      "--max-memory", "--keep-all"};
+      "--max-memory", "--keep-all", "--metrology"};
   const std::set<std::string> takes_value = {"--cell", "--space-group",
-                                             "--max-memory"};
+                                             "--max-memory", "--metrology"};
   Arguments args = parse_arguments(argc, argv, known, takes_value);
   if (!args.ok) {
     mxi::eprint("mxi process: %s\n", args.error.c_str());
@@ -243,6 +245,9 @@ int mxi_process_main(int argc, char **argv) {
   };
   std::vector<Step> steps;
   steps.push_back({"import", args.positional, "imported.rflx"});
+  if (args.has("--metrology"))
+    steps.back().args.insert(steps.back().args.end(),
+                             {"--metrology", args.value("--metrology", "")});
   steps.push_back({"find", {"imported.rflx"}, "strong.rflx"});
   if (gpu)
     steps.back().args.push_back("--gpu");
@@ -306,6 +311,14 @@ int mxi_process_main(int argc, char **argv) {
     std::size_t k = 0;
     while (steps[k].name != first)
       ++k;
+    // Past import, refinement takes the modules as well.
+    if (args.has("--metrology") && first != "import") {
+      for (std::size_t i = k; i < steps.size(); ++i) {
+        if (steps[i].name == "refine")
+          steps[i].args.insert(steps[i].args.end(),
+                               {"--metrology", args.value("--metrology", "")});
+      }
+    }
     std::set<std::string> later;
     for (std::size_t i = k; i < steps.size(); ++i)
       for (const std::string &a : steps[i].args)

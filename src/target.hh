@@ -40,6 +40,9 @@ template <typename T> struct TargetModel {
   T pixel_size[2];
   T mu = 0, thickness = 0;
   bool parallax = false;
+  //: The panel's modules, if it has them: the experiment's, which outlives
+  //: this.
+  const ModuleMap *modules = nullptr;
   T osc_start = 0, osc_width = 0, z_offset = 0;
 };
 
@@ -80,6 +83,7 @@ TargetModel<T> narrow(const Experiment &e, std::size_t panel, const Mat3 &A) {
   m.mu = static_cast<T>(p.mu);
   m.thickness = static_cast<T>(p.thickness);
   m.parallax = p.parallax;
+  m.modules = p.modules.get();
   m.osc_start = static_cast<T>(e.scan.osc_start);
   m.osc_width = static_cast<T>(e.scan.osc_width);
   m.z_offset = static_cast<T>(e.scan.z_offset);
@@ -265,8 +269,13 @@ TargetResidual<T> evaluate_target(const TargetModel<T> &m, std::int32_t h,
     }
   }
 
-  const T cal_fast = (mm_fast + off_fast) / m.pixel_size[0];
-  const T cal_slow = (mm_slow + off_slow) / m.pixel_size[1];
+  T cal_fast = (mm_fast + off_fast) / m.pixel_size[0];
+  T cal_slow = (mm_slow + off_slow) / m.pixel_size[1];
+  if (m.modules != nullptr) {
+    const auto at = m.modules->recorded(cal_fast, cal_slow);
+    cal_fast = at.first;
+    cal_slow = at.second;
+  }
   const T cal_z = m.osc_width != T(0)
                       ? (phi / degrees - m.osc_start) / m.osc_width + m.z_offset
                       : m.z_offset;

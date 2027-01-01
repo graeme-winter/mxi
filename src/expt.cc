@@ -72,6 +72,11 @@ Panel read_panel(const json::Value &v) {
     throw ExptError(
         "panel asks for the parallax correction but has no mu or thickness");
   }
+  // Ours, not dxtbx's (metrology.hh).
+  if (v["mxi_modules"].is_object()) {
+    p.modules = std::make_shared<const ModuleMap>(
+        module_map_from_json(v["mxi_modules"]));
+  }
   return p;
 }
 
@@ -352,6 +357,45 @@ json::Value read_experiment_document(const std::string &path) {
   return json::parse_file(path);
 }
 
+namespace {
+
+void check_detector(const Metrology &m, std::size_t panels, double fast,
+                    double slow) {
+  if (panels != 1 || fast != static_cast<double>(m.image_size[0]) ||
+      slow != static_cast<double>(m.image_size[1]))
+    throw ExptError("the metrology is for a detector of one panel, " +
+                    std::to_string(m.image_size[0]) + " x " +
+                    std::to_string(m.image_size[1]) + " pixels; this has " +
+                    std::to_string(panels) + ", the first " +
+                    std::to_string(static_cast<std::int64_t>(fast)) + " x " +
+                    std::to_string(static_cast<std::int64_t>(slow)));
+}
+
+} // namespace
+
+void set_metrology(json::Value *experiments, const Metrology &metrology) {
+  for (json::Value &d : experiments->as_object().at("detector").as_array()) {
+    json::Array &panels = d.as_object().at("panels").as_array();
+    for (json::Value &p : panels) {
+      const std::vector<double> size = p["image_size"].numbers();
+      check_detector(metrology, panels.size(), size.at(0), size.at(1));
+      p.as_object()["mxi_modules"] = module_map_to_json(metrology.map);
+    }
+  }
+}
+
+void set_metrology(ExperimentList *experiments, const Metrology &metrology) {
+  const auto map = std::make_shared<const ModuleMap>(metrology.map);
+  for (Experiment &e : *experiments) {
+    for (Panel &p : e.detector.panels) {
+      check_detector(metrology, e.detector.size(),
+                     static_cast<double>(p.image_size[0]),
+                     static_cast<double>(p.image_size[1]));
+      p.modules = map;
+    }
+  }
+}
+
 ExperimentList read_experiments(const std::string &path) {
   return experiments_from_json(read_experiment_document(path));
 }
@@ -383,6 +427,8 @@ json::Value panel_to_json(const Panel &p) {
   strategy["type"] = json::Value(p.parallax ? "ParallaxCorrectedPxMmStrategy"
                                             : "SimplePxMmStrategy");
   o["px_mm_strategy"] = json::Value(std::move(strategy));
+  if (p.modules)
+    o["mxi_modules"] = module_map_to_json(*p.modules);
   return json::Value(std::move(o));
 }
 
