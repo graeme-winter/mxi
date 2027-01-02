@@ -1,0 +1,34 @@
+// What src/fit_metal.metal wants of Metal's own <metal_stdlib>, as C++, so that
+// tests/test_fit_metal.cc can compile the shader and run it on the CPU with one
+// thread a threadgroup. The address spaces are nothing here, a barrier waits
+// for nobody, and the arithmetic is the C library's. That finds a transcription
+// that is wrong; it says nothing of Metal's own compiler.
+//
+// The includer undoes the macros: `thread` and `device` are words others use.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+#define constant const
+#define device
+#define thread
+#define threadgroup
+#define kernel
+
+namespace metal {
+using uint = std::uint32_t;
+using ushort = std::uint16_t;
+using uchar = std::uint8_t;
+using std::abs;
+using std::exp;
+using std::fabs;
+using std::floor;
+using std::max;
+using std::min;
+using std::sqrt;
+enum class mem_flags { mem_device = 1, mem_threadgroup = 2 };
+inline mem_flags operator|(mem_flags a, mem_flags) { return a; }
+inline void threadgroup_barrier(mem_flags) {}
+} // namespace metal

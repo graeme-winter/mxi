@@ -15,7 +15,10 @@ static_assert(mxi::fitdev::kForeground == shoebox_mask::kForeground,
 // include fit_device.hh: every field four bytes, in the same order, and these
 // sizes are what it assumes.
 static_assert(sizeof(mxi::fitdev::F3) == 12, "F3 as the shader has it");
-static_assert(sizeof(mxi::fitdev::PanelF) == 72, "PanelF as the shader has it");
+static_assert(sizeof(mxi::fitdev::PanelF) == 100,
+              "PanelF as the shader has it");
+static_assert(sizeof(mxi::fitdev::ModuleF) == 12,
+              "ModuleF as the shader has it");
 static_assert(sizeof(mxi::fitdev::Setup) == 68, "Setup as the shader has it");
 static_assert(sizeof(mxi::fitdev::BoxF) == 60, "BoxF as the shader has it");
 static_assert(sizeof(mxi::fitdev::FitF) == 28, "FitF as the shader has it");
@@ -61,6 +64,20 @@ FitBatch make_fit_batch(const Experiment &e, const GridSpec &spec,
     f.thickness = static_cast<float>(p.thickness);
     f.parallax = p.parallax ? 1 : 0;
     f.conditional = p.parallax_conditional ? 1 : 0;
+    if (p.modules) {
+      const ModuleMap &m = *p.modules;
+      f.modules_fast = static_cast<std::int32_t>(m.count[0]);
+      f.modules_slow = static_cast<std::int32_t>(m.count[1]);
+      f.size_fast = static_cast<std::int32_t>(m.size[0]);
+      f.size_slow = static_cast<std::int32_t>(m.size[1]);
+      f.gap_fast = static_cast<std::int32_t>(m.gap[0]);
+      f.gap_slow = static_cast<std::int32_t>(m.gap[1]);
+      f.modules_at = static_cast<std::int32_t>(b.modules.size());
+      for (const ModuleMap::Shift &at : m.shift)
+        b.modules.push_back({static_cast<float>(at.fast),
+                             static_cast<float>(at.slow),
+                             static_cast<float>(at.turn)});
+    }
     b.panels.push_back(f);
   }
   return b;
@@ -140,9 +157,10 @@ std::vector<mxi::fitdev::FitF> fit_batch_emulated(const FitBatch &batch) {
         static_cast<std::size_t>(box.nz) *
         static_cast<std::size_t>(batch.setup.side * batch.setup.side));
     out[k] = mxi::fitdev::fit_box_emulated(
-        batch.setup, batch.panels.data(), box, batch.data_at + box.voxels_at,
-        batch.mask_at + box.voxels_at, batch.reference_at + box.reference_at,
-        corners.data(), profile.data(), blend.data());
+        batch.setup, batch.panels.data(), batch.modules.data(), box,
+        batch.data_at + box.voxels_at, batch.mask_at + box.voxels_at,
+        batch.reference_at + box.reference_at, corners.data(), profile.data(),
+        blend.data());
   });
   return out;
 }

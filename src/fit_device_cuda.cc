@@ -11,6 +11,7 @@ bool fit_cuda_destination(std::int32_t slot, std::size_t voxels,
                           std::uint8_t **mask, float **reference);
 bool fit_cuda_submit(std::int32_t slot, const Setup &setup,
                      const PanelF *panels, std::int32_t n_panels,
+                     const ModuleF *modules, std::int32_t n_modules,
                      const BoxF *boxes, std::int32_t n_boxes, const float *data,
                      const std::uint8_t *mask, std::size_t voxels,
                      const float *reference, std::size_t reference_floats,
@@ -43,7 +44,8 @@ std::int32_t fit_batch_submit(const FitBatch &batch) {
   const std::int32_t ticket = g_next_ticket;
   if (!mxi::fitdev::fit_cuda_submit(
           ticket % kFitSlots, batch.setup, batch.panels.data(),
-          static_cast<std::int32_t>(batch.panels.size()), batch.boxes.data(),
+          static_cast<std::int32_t>(batch.panels.size()), batch.modules.data(),
+          static_cast<std::int32_t>(batch.modules.size()), batch.boxes.data(),
           static_cast<std::int32_t>(batch.boxes.size()), batch.data_at,
           batch.mask_at, batch.voxels, batch.reference_at,
           batch.reference_floats, batch.corner_floats, batch.in_place))

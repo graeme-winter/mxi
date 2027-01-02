@@ -16,7 +16,9 @@ constant float kWeightFloor = 0.05f; // as fit_device.hh (item 61)
 constant float kDegrees = 57.29577951308232f;
 #define K_MAX_SIDE 17
 #define K_MAX_SUB 7
+#ifndef K_THREADS // tests/test_fit_metal.cc runs the kernel with one
 #define K_THREADS 128
+#endif
 // Every slice's blended reference at once, in threadgroup memory, when it fits:
 // 6144 floats, 24 KB, of the 32 a threadgroup has.
 #define K_BLEND 6144
@@ -35,6 +37,12 @@ struct PanelF {
   F3 origin, fast, slow, normal;
   float pixel_fast, pixel_slow, mu, thickness;
   int parallax, conditional;
+  int modules_fast, modules_slow;
+  int size_fast, size_slow, gap_fast, gap_slow;
+  int modules_at;
+};
+struct ModuleF {
+  float fast, slow, turn;
 };
 struct Setup {
   F3 s0, axis_lab;
@@ -61,8 +69,33 @@ struct FrameF {
   float zeta, s1_length;
 };
 
-static F3 lab_px(PanelF p, float px, float py) {
-  const float raw_f = px * p.pixel_fast, raw_s = py * p.pixel_slow;
+static int module_along(float at, int count, int size, int gap) {
+  const float from = (at + 0.5f * float(gap)) / float(size + gap);
+  if (!(from > 0.0f))
+    return 0;
+  return from >= float(count) ? count - 1 : int(from);
+}
+
+static void module_offset(PanelF p, device const ModuleF *modules, float px, float py,
+                          thread float &off_f, thread float &off_s) {
+  const int i = module_along(px, p.modules_fast, p.size_fast, p.gap_fast);
+  const int j = module_along(py, p.modules_slow, p.size_slow, p.gap_slow);
+  const ModuleF m = modules[p.modules_at + j * p.modules_fast + i];
+  const float u = px - float(i * (p.size_fast + p.gap_fast)) - 0.5f * float(p.size_fast);
+  const float v = py - float(j * (p.size_slow + p.gap_slow)) - 0.5f * float(p.size_slow);
+  const float t = m.turn, k = 1.0f / (1.0f + t * t);
+  off_f = k * (m.fast + t * (t * u - (v - m.slow)));
+  off_s = k * (m.slow + t * (t * v + (u - m.fast)));
+}
+
+static F3 lab_px(PanelF p, device const ModuleF *modules, float px, float py) {
+  float raw_f = px * p.pixel_fast, raw_s = py * p.pixel_slow;
+  if (p.modules_fast > 0) {
+    float module_f, module_s;
+    module_offset(p, modules, px, py, module_f, module_s);
+    raw_f -= module_f * p.pixel_fast;
+    raw_s -= module_s * p.pixel_slow;
+  }
   float off_f = 0.0f, off_s = 0.0f;
   if (p.parallax != 0 && p.mu > 0.0f && p.thickness > 0.0f) {
     const F3 lab = add(add(p.origin, scale3(p.fast, raw_f)), scale3(p.slow, raw_s));
@@ -108,9 +141,9 @@ static FrameF frame_of(constant Setup &setup, F3 s1) {
   return out;
 }
 
-static void epsilon12(FrameF frame, PanelF p, float px, float py, thread float &e1,
-                      thread float &e2) {
-  const F3 lab = lab_px(p, px, py);
+static void epsilon12(FrameF frame, PanelF p, device const ModuleF *modules, float px,
+                      float py, thread float &e1, thread float &e2) {
+  const F3 lab = lab_px(p, modules, px, py);
   const float length = norm3(lab);
   if (!(length > 0.0f)) {
     e1 = e2 = 1e30f;
@@ -245,6 +278,7 @@ kernel void fit_kernel(constant Setup &setup [[buffer(0)]],
                        device float *corners [[buffer(7)]],
                        device float *profile_all [[buffer(8)]],
                        device FitF *out [[buffer(9)]],
+                       device const ModuleF *modules [[buffer(10)]],
                        uint b [[threadgroup_position_in_grid]],
                        uint t [[thread_position_in_threadgroup]]) {
   threadgroup FrameF frame;
@@ -272,7 +306,7 @@ kernel void fit_kernel(constant Setup &setup [[buffer(0)]],
   device float *c2 = c1 + cn;
   for (int n = int(t); n < cn; n += K_THREADS) {
     float e1, e2;
-    epsilon12(f, p, float(box.x0 + n % cw), float(box.y0 + n / cw), e1, e2);
+    epsilon12(f, p, modules, float(box.x0 + n % cw), float(box.y0 + n / cw), e1, e2);
     c1[n] = e1;
     c2[n] = e2;
   }

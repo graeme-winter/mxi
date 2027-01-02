@@ -45,8 +45,13 @@ profiles and integration have it, each pixel by its own module.
 - `mxi refine --metrology` takes the place of any the file has. The observed
   positions in millimetres are made again, which refinement otherwise never
   does (`docs/conventions.md`): they are the model's reading of the pixels.
-- **Not on the device**: with modules, `mxi integrate --gpu` says so and fits on
-  the CPU (item 111 of `docs/outstanding.md`). `mxi find --gpu` is not touched.
+- **On the device too** (1 January): `mxi integrate --gpu` takes the modules to the
+  kernels as a table beside the panels, Metal's and CUDA's, and each corner of a
+  box's pixels has its own module's shift (`lab_px` in `src/fit_device.hh`).
+  `mxi find --gpu` works on pixels alone and has no use for them.
+  On ins10 with modules the device's steps, run on the CPU (`--gpu-emulate`), fit
+  the same 20445 reflections as the double fit, at most 0.020 sigma apart. Not
+  yet run on a device (item 111 of `docs/outstanding.md`).
 - Without `--metrology` every step's output is byte for byte what it was (ins10,
   each column of each step's file).
 
@@ -90,4 +95,17 @@ statistics the same -- R_meas 0.041, CC1/2 0.999. **Not shown yet**: that
 intensities are better for it, on data with more to gain -- a large detector,
 small spots, high resolution.
 
-Tests: `tests/test_metrology.cc`, `python/tests/test_metrology.py`.
+The central 4M of 16M images, which one crystal covers, ten crystals placing the
+modules and one of six held back refined with them (Graeme, 1 January): RMSD
+0.223, 0.177 pixels to 0.092, 0.099, over the 60536 and 56709 reflections each
+used of some 101200. Scaled, I/sigma 46.9 to 47.4 overall and 92.8 to 94.2 at low
+resolution; the anomalous correlation 0.109 and 0.094. A small gain, if it is
+one: one crystal does not say.
+
+The profile model does not change with it -- sigma_b 0.0233 and 0.0234 degrees
+there -- and should not: sigma_b is each spot's width about its own observed
+centroid, which does not know where the spot was predicted. What the modules
+change is where the profile is put.
+
+Tests: `tests/test_metrology.cc`, `tests/test_fit_metal.cc`,
+`python/tests/test_metrology.py`, `python/tests/test_gpu_fit.py`.

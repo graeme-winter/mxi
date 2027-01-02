@@ -65,7 +65,7 @@ struct FitMetal {
   //: One batch in flight each: its own buffers, and its command buffer until
   //: it is collected, so that one fits while the next is packed and copied.
   struct Slot {
-    Shared panels, boxes, data, mask, reference, corners, profile, out;
+    Shared panels, modules, boxes, data, mask, reference, corners, profile, out;
     MTL::CommandBuffer *command = nullptr;
     std::size_t n_boxes = 0;
   };
@@ -153,6 +153,8 @@ std::int32_t fit_batch_submit(const FitBatch &batch) {
   const double t0 = now();
   if (!s.panels.reserve(m.device,
                         sizeof(mxi::fitdev::PanelF) * batch.panels.size()) ||
+      !s.modules.reserve(m.device,
+                         sizeof(mxi::fitdev::ModuleF) * batch.modules.size()) ||
       !s.boxes.reserve(m.device,
                        sizeof(mxi::fitdev::BoxF) * batch.boxes.size()) ||
       !s.data.reserve(m.device, sizeof(float) * batch.voxels) ||
@@ -164,6 +166,9 @@ std::int32_t fit_batch_submit(const FitBatch &batch) {
     return -1;
   std::memcpy(s.panels.contents(), batch.panels.data(),
               sizeof(mxi::fitdev::PanelF) * batch.panels.size());
+  if (!batch.modules.empty())
+    std::memcpy(s.modules.contents(), batch.modules.data(),
+                sizeof(mxi::fitdev::ModuleF) * batch.modules.size());
   std::memcpy(s.boxes.contents(), batch.boxes.data(),
               sizeof(mxi::fitdev::BoxF) * batch.boxes.size());
   // Packed straight into these buffers, when the batch is in place: nothing
@@ -193,6 +198,7 @@ std::int32_t fit_batch_submit(const FitBatch &batch) {
   encoder->setBuffer(s.corners.buffer, 0, 7);
   encoder->setBuffer(s.profile.buffer, 0, 8);
   encoder->setBuffer(s.out.buffer, 0, 9);
+  encoder->setBuffer(s.modules.buffer, 0, 10);
   // dispatchThreadgroups, a threadgroup a box, as the kernel indexes them.
   encoder->dispatchThreadgroups(
       MTL::Size(static_cast<NS::UInteger>(n_boxes), 1, 1),

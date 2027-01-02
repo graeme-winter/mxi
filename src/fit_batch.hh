@@ -21,6 +21,7 @@ namespace mxi {
 struct FitBatch {
   mxi::fitdev::Setup setup;
   std::vector<mxi::fitdev::PanelF> panels;
+  std::vector<mxi::fitdev::ModuleF> modules; //: every panel's, if they have any
   std::vector<mxi::fitdev::BoxF> boxes;
   std::vector<float> data;        //: every box's voxels, in turn
   std::vector<std::uint8_t> mask; //: the same

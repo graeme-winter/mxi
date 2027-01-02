@@ -48,7 +48,8 @@ __device__ float block_sum(float value, float *scratch) {
   return total;
 }
 
-__global__ void fit_kernel(Setup setup, const PanelF *panels, const BoxF *boxes,
+__global__ void fit_kernel(Setup setup, const PanelF *panels,
+                           const ModuleF *modules, const BoxF *boxes,
                            std::int32_t n_boxes, const float *data,
                            const std::uint8_t *mask, const float *reference,
                            float *corners, float *profile_all, FitF *out) {
@@ -76,7 +77,7 @@ __global__ void fit_kernel(Setup setup, const PanelF *panels, const BoxF *boxes,
   const std::int32_t cw = box.nx + 1, cn = cw * (box.ny + 1);
   float *c1 = corners + box.corners_at, *c2 = c1 + cn;
   for (std::int32_t n = t; n < cn; n += kThreads)
-    corner(frame, p, box, n % cw, n / cw, c1, c2);
+    corner(frame, p, modules, box, n % cw, n / cw, c1, c2);
   __syncthreads();
   const float share = 1.0f / static_cast<float>(setup.sub * setup.sub);
   const std::int32_t pixels = box.nx * box.ny,
@@ -325,8 +326,8 @@ namespace {
 //: that one batch can fit while the next is packed and copied.
 struct Slot {
   Pinned h_data, h_mask, h_reference, h_out;
-  Buffer d_panels, d_boxes, d_data, d_mask, d_reference, d_corners, d_profile,
-      d_out;
+  Buffer d_panels, d_modules, d_boxes, d_data, d_mask, d_reference, d_corners,
+      d_profile, d_out;
   cudaStream_t stream = nullptr;
   cudaEvent_t marks[4] = {nullptr, nullptr, nullptr, nullptr};
   std::int32_t n_boxes = 0;
@@ -367,6 +368,7 @@ bool fit_cuda_destination(std::int32_t slot_index, std::size_t voxels,
 
 bool fit_cuda_submit(std::int32_t slot_index, const Setup &setup,
                      const PanelF *panels, std::int32_t n_panels,
+                     const ModuleF *modules, std::int32_t n_modules,
                      const BoxF *boxes, std::int32_t n_boxes, const float *data,
                      const std::uint8_t *mask, std::size_t voxels,
                      const float *reference, std::size_t reference_floats,
@@ -376,6 +378,8 @@ bool fit_cuda_submit(std::int32_t slot_index, const Setup &setup,
     return false;
   if (!s.d_panels.reserve(sizeof(PanelF) *
                           static_cast<std::size_t>(n_panels)) ||
+      !s.d_modules.reserve(sizeof(ModuleF) *
+                           static_cast<std::size_t>(n_modules)) ||
       !s.d_boxes.reserve(sizeof(BoxF) * static_cast<std::size_t>(n_boxes)) ||
       !s.d_data.reserve(sizeof(float) * voxels) || !s.d_mask.reserve(voxels) ||
       !s.d_reference.reserve(sizeof(float) * reference_floats) ||
@@ -396,6 +400,10 @@ bool fit_cuda_submit(std::int32_t slot_index, const Setup &setup,
   if (!ok(cudaMemcpy(s.d_panels.p, panels, sizeof(PanelF) * n_panels,
                      cudaMemcpyHostToDevice),
           "copying panels") ||
+      (n_modules > 0 &&
+       !ok(cudaMemcpy(s.d_modules.p, modules, sizeof(ModuleF) * n_modules,
+                      cudaMemcpyHostToDevice),
+           "copying modules")) ||
       !ok(cudaMemcpy(s.d_boxes.p, boxes, sizeof(BoxF) * n_boxes,
                      cudaMemcpyHostToDevice),
           "copying boxes"))
@@ -415,6 +423,7 @@ bool fit_cuda_submit(std::int32_t slot_index, const Setup &setup,
   cudaEventRecord(s.marks[1], s.stream);
   fit_kernel<<<n_boxes, kThreads, 0, s.stream>>>(
       setup, static_cast<const PanelF *>(s.d_panels.p),
+      static_cast<const ModuleF *>(s.d_modules.p),
       static_cast<const BoxF *>(s.d_boxes.p), n_boxes,
       static_cast<const float *>(s.d_data.p),
       static_cast<const std::uint8_t *>(s.d_mask.p),

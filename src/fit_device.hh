@@ -96,6 +96,17 @@ struct PanelF {
   float pixel_fast = 0.0f, pixel_slow = 0.0f;
   float mu = 0.0f, thickness = 0.0f;
   std::int32_t parallax = 0, conditional = 0;
+  //: Its modules (--metrology, metrology.hh): how many along fast and slow,
+  //: none if the panel has no map; their size and the gaps, pixels; and where
+  //: theirs are in the batch's table of them.
+  std::int32_t modules_fast = 0, modules_slow = 0;
+  std::int32_t size_fast = 0, size_slow = 0, gap_fast = 0, gap_slow = 0;
+  std::int32_t modules_at = 0;
+};
+
+//: One module's shift, pixels, and turn, radians: ModuleMap::Shift.
+struct ModuleF {
+  float fast = 0.0f, slow = 0.0f, turn = 0.0f;
 };
 
 //: What every box of a batch shares: the beam, the rotation, the scan, the
@@ -131,10 +142,50 @@ struct FitF {
   float variance_background = 0.0f;
 };
 
-//: The laboratory position of a point on a panel given in pixels, parallax
-//: included: Panel::px_to_mm and lab_coord_mm.
-FIT_HD inline F3 lab_px(const PanelF &p, float px, float py) {
-  const float raw_f = px * p.pixel_fast, raw_s = py * p.pixel_slow;
+//: Which of `count` modules a pixel is in along one direction, half of each gap
+//: a neighbour's: ModuleMap::module_of.
+FIT_HD inline std::int32_t module_along(float at, std::int32_t count,
+                                        std::int32_t size, std::int32_t gap) {
+  const float from =
+      (at + 0.5f * static_cast<float>(gap)) / static_cast<float>(size + gap);
+  if (!(from > 0.0f))
+    return 0;
+  return from >= static_cast<float>(count) ? count - 1
+                                           : static_cast<std::int32_t>(from);
+}
+
+//: How far what was recorded at a pixel is from where it belongs:
+//: ModuleMap::ideal, as the difference, which single precision holds to a
+//: millionth of a pixel where the place itself is good to a few ten
+//: thousandths.
+FIT_HD inline void module_offset(const PanelF &p, const ModuleF *modules,
+                                 float px, float py, float *off_f,
+                                 float *off_s) {
+  const std::int32_t i =
+      module_along(px, p.modules_fast, p.size_fast, p.gap_fast);
+  const std::int32_t j =
+      module_along(py, p.modules_slow, p.size_slow, p.gap_slow);
+  const ModuleF &m = modules[p.modules_at + j * p.modules_fast + i];
+  const float u = px - static_cast<float>(i * (p.size_fast + p.gap_fast)) -
+                  0.5f * static_cast<float>(p.size_fast);
+  const float v = py - static_cast<float>(j * (p.size_slow + p.gap_slow)) -
+                  0.5f * static_cast<float>(p.size_slow);
+  const float t = m.turn, k = 1.0f / (1.0f + t * t);
+  *off_f = k * (m.fast + t * (t * u - (v - m.slow)));
+  *off_s = k * (m.slow + t * (t * v + (u - m.fast)));
+}
+
+//: The laboratory position of a point on a panel given in pixels, its module's
+//: shift taken off and the parallax included: Panel::px_to_mm and lab_coord_mm.
+FIT_HD inline F3 lab_px(const PanelF &p, const ModuleF *modules, float px,
+                        float py) {
+  float raw_f = px * p.pixel_fast, raw_s = py * p.pixel_slow;
+  if (p.modules_fast > 0) {
+    float module_f = 0.0f, module_s = 0.0f;
+    module_offset(p, modules, px, py, &module_f, &module_s);
+    raw_f -= module_f * p.pixel_fast;
+    raw_s -= module_s * p.pixel_slow;
+  }
   float off_f = 0.0f, off_s = 0.0f;
   if (p.parallax && p.mu > 0.0f && p.thickness > 0.0f) {
     const F3 lab = p.origin + p.fast * raw_f + p.slow * raw_s;
@@ -183,9 +234,10 @@ FIT_HD inline FrameF frame_of(const Setup &setup, F3 s1) {
 }
 
 //: A point's e1 and e2, degrees: epsilon_of.
-FIT_HD inline void epsilon12(const FrameF &frame, const PanelF &p, float px,
-                             float py, float *e1, float *e2) {
-  const F3 lab = lab_px(p, px, py);
+FIT_HD inline void epsilon12(const FrameF &frame, const PanelF &p,
+                             const ModuleF *modules, float px, float py,
+                             float *e1, float *e2) {
+  const F3 lab = lab_px(p, modules, px, py);
   const float length = norm(lab);
   if (!(length > 0.0f)) {
     *e1 = *e2 = 1e30f;
@@ -197,11 +249,12 @@ FIT_HD inline void epsilon12(const FrameF &frame, const PanelF &p, float px,
 }
 
 //: Step 1: one corner of the box's pixels, (cx, cy) of (nx + 1)(ny + 1).
-FIT_HD inline void corner(const FrameF &frame, const PanelF &p, const BoxF &box,
+FIT_HD inline void corner(const FrameF &frame, const PanelF &p,
+                          const ModuleF *modules, const BoxF &box,
                           std::int32_t cx, std::int32_t cy, float *c1,
                           float *c2) {
   const std::int32_t at = cy * (box.nx + 1) + cx;
-  epsilon12(frame, p, static_cast<float>(box.x0 + cx),
+  epsilon12(frame, p, modules, static_cast<float>(box.x0 + cx),
             static_cast<float>(box.y0 + cy), &c1[at], &c2[at]);
 }
 
@@ -424,10 +477,10 @@ FIT_HD inline FitF fit_profile(const Setup &setup, const BoxF &box,
 //: there is no device. `corners` holds (nx + 1)(ny + 1) floats twice, `profile`
 //: the box's voxels, `blend_scratch` side^2 floats a slice.
 inline FitF fit_box_emulated(const Setup &setup, const PanelF *panels,
-                             const BoxF &box, const float *data,
-                             const std::uint8_t *mask, const float *reference,
-                             float *corners, float *profile,
-                             float *blend_scratch) {
+                             const ModuleF *modules, const BoxF &box,
+                             const float *data, const std::uint8_t *mask,
+                             const float *reference, float *corners,
+                             float *profile, float *blend_scratch) {
   FitF none;
   const FrameF frame = frame_of(setup, box.s1);
   if (!frame.valid)
@@ -437,7 +490,7 @@ inline FitF fit_box_emulated(const Setup &setup, const PanelF *panels,
   float *c1 = corners, *c2 = corners + cn;
   for (std::int32_t cy = 0; cy <= box.ny; ++cy)
     for (std::int32_t cx = 0; cx <= box.nx; ++cx)
-      corner(frame, p, box, cx, cy, c1, c2);
+      corner(frame, p, modules, box, cx, cy, c1, c2);
   // As the kernels do it: every slice's blended reference, each element with
   // its own slice's plane weights; then each pixel's cells found once and
   // walked down all its slices. The same sums in the same order as a slice at

@@ -2586,14 +2586,6 @@ int run_integrate(int argc, char **argv) {
     // boxes at a time; --gpu-emulate the same on the CPU. One pass only.
     const bool emulate_gpu = args.has("--gpu-emulate");
     bool use_gpu = emulate_gpu || args.has("-g") || args.has("--gpu");
-    // The kernels have a panel of one grid (fit_device.hh), not its modules.
-    if (use_gpu &&
-        std::any_of(e.detector.panels.begin(), e.detector.panels.end(),
-                    [](const Panel &p) { return p.modules != nullptr; })) {
-      mxi::print("--gpu: the device's fit does not have the detector's modules "
-                 "(--metrology); fitting on the CPU\n");
-      use_gpu = false;
-    }
     // A device takes each box's background as one number: the box's array of
     // it is filled only where it is read -- learning, a fit on the CPU, a box
     // saved (see IntegrateOptions::fill_background).

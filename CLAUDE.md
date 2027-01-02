@@ -351,8 +351,8 @@ predicted the anisotropy. Most of the disagreement had been the comparison.
 - 1 January 2027: the detector's modules (Panel::modules, src/metrology.hh,
   `docs/metrology.md`), `--metrology` of import, refine and process. Every pixel
   to millimetre and back goes through Panel's own functions, the target's copy
-  (src/target.hh) or the device's (src/fit_device.hh, which has no modules and is
-  not used with them): a new one must take the modules, and a cache of pixels'
+  (src/target.hh) or the device's (lab_px, src/fit_device.hh, copied by hand in
+  src/fit_metal.metal): a new one must take the modules, and a cache of pixels'
   places (pixel_mm_table) must be keyed by them.
 - Lessons of 22 and 23 October: check a file's conventions before reading its
   numbers -- intensity.scale.value is before the inverse scale, and the flags'

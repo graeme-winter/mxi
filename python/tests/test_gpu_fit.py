@@ -12,6 +12,7 @@ Needs the matched data the post-refinement test uses: MXI_INTEGRATE,
 MXI_POSTREFINE_EXPT and MXI_POSTREFINE_REFL.
 """
 
+import json
 import os
 import subprocess
 
@@ -31,11 +32,11 @@ needs_data = pytest.mark.skipif(
 )
 
 
-def integrate(tmp_path, name, *extra):
+def integrate(tmp_path, name, *extra, expt=EXPT):
     run = subprocess.run(
         [
             BINARY,
-            EXPT,
+            str(expt),
             REFL,
             "--last-image",
             "60",
@@ -62,10 +63,33 @@ def column(table, name):
         return np.asarray(table.columns[name])
 
 
+def with_modules(tmp_path):
+    """The sweep's experiments, its detector's modules out of place
+    (--metrology): half a pixel, a milliradian."""
+    e = json.load(open(EXPT))
+    panel = e["detector"][0]["panels"][0]
+    count = [
+        (n + g) // (w + g)
+        for n, w, g in zip(panel["image_size"], (1028, 512), (12, 38))
+    ]
+    rng = np.random.default_rng(3)
+    shift = rng.normal(0, [0.5, 0.5, 1.0], (count[0] * count[1], 3))
+    panel["mxi_modules"] = {
+        "count": count,
+        "size": [1028, 512],
+        "gap": [12, 38],
+        "shift_px_px_mrad": shift.ravel().tolist(),
+    }
+    (tmp_path / "modules.expt").write_text(json.dumps(e))
+    return tmp_path / "modules.expt"
+
+
 @needs_data
-def test_single_precision_fitting_agrees_with_double(tmp_path):
-    double = integrate(tmp_path, "double")
-    single = integrate(tmp_path, "single", "--gpu-emulate")
+@pytest.mark.parametrize("modules", [False, True])
+def test_single_precision_fitting_agrees_with_double(tmp_path, modules):
+    expt = with_modules(tmp_path) if modules else EXPT
+    double = integrate(tmp_path, "double", expt=expt)
+    single = integrate(tmp_path, "single", "--gpu-emulate", expt=expt)
     fa = (column(double, "flags").astype(np.int64) & PRF) != 0
     fb = (column(single, "flags").astype(np.int64) & PRF) != 0
     assert fa.sum() > 100, "a silent test: nothing profile fitted"

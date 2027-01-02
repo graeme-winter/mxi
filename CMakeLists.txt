@@ -611,6 +611,8 @@ add_executable(mxi_tests
   tests/spots/test_dials_end_to_end.cc
   tests/test_geometry.cc
   tests/test_metrology.cc
+  tests/test_fit_metal.cc
+  src/fit_device_none.cc # fit_batch.cc's device, which the tests do without
   tests/test_real_geometry.cc
   tests/test_multi_axis.cc
   tests/test_index.cc
@@ -659,6 +661,11 @@ if(MXI_MIMALLOC)
     target_compile_definitions(mxi_tests PRIVATE MXI_MIMALLOC)
 endif()
 target_compile_options(mxi_tests PRIVATE ${MXI_WARNINGS})
+# src/fit_metal.metal as C++: Metal's <metal_stdlib> stood in for, in that one
+# source.
+set_source_files_properties(tests/test_fit_metal.cc PROPERTIES
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/tests/metal_shim"
+    OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/fit_metal.metal")
 add_test(NAME mxi_tests COMMAND mxi_tests)
 
 # One program, mxi, every other a subcommand of it: mxi find, mxi index ...
